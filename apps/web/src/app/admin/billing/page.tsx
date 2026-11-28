@@ -382,6 +382,51 @@ function isDiscountLine(label: string): boolean {
   return /^discount$/i.test(String(label || "").trim());
 }
 
+/** Auto / system fare lines — extra customer items are everything else. */
+function isSystemFareLine(label: string): boolean {
+  const t = String(label || "").trim();
+  if (!t) return false;
+  return (
+    /^ride\s*fare$/i.test(t) ||
+    /^stops$/i.test(t) ||
+    /^child\s*seat/i.test(t) ||
+    /^meet\s*&\s*greet/i.test(t) ||
+    /^bouquet/i.test(t) ||
+    /^airport\s*pickup/i.test(t) ||
+    /^trip\s*charges$/i.test(t) ||
+    isWaitingTimeLine(t) ||
+    isDiscountLine(t)
+  );
+}
+
+function splitFareAndExtras(rows: ManualLine[]): {
+  system: ManualLine[];
+  extras: ManualLine[];
+} {
+  const system: ManualLine[] = [];
+  const extras: ManualLine[] = [];
+  for (const row of rows) {
+    if (isSystemFareLine(row.label)) system.push(row);
+    else if (row.label.trim() || String(row.amount || "").trim()) extras.push(row);
+  }
+  return {
+    system: system.length ? system : [{ label: "Ride fare", amount: "" }],
+    extras,
+  };
+}
+
+function mergeSystemAndExtras(
+  systemRows: ManualLine[],
+  extras: ManualLine[]
+): ManualLine[] {
+  const system = systemRows.filter((l) => isSystemFareLine(l.label));
+  const base = system.length ? system : [{ label: "Ride fare", amount: "" }];
+  const extraRows = extras.filter(
+    (e) => e.label.trim() || String(e.amount || "").trim()
+  );
+  return [...base, ...extraRows];
+}
+
 function waitingTimeLineLabel(waitingTime: string): string {
   const t = String(waitingTime || "").trim();
   return t ? `Waiting time (${t})` : "Waiting time";
@@ -531,6 +576,8 @@ export default function AdminBillingPage() {
   const [manualLines, setManualLines] = useState<ManualLine[]>([
     { label: "Ride fare", amount: "" },
   ]);
+  /** Customer extras (water, flowers add-on, etc.) — survive fare recalc. */
+  const [extraItems, setExtraItems] = useState<ManualLine[]>([]);
   const [fleetVehicles, setFleetVehicles] = useState<FleetVehicle[]>(fleetData);
   const [pendingCard, setPendingCard] = useState<PendingCardCollect | null>(null);
   const [vehicleId, setVehicleId] = useState("");
@@ -682,10 +729,13 @@ export default function AdminBillingPage() {
       });
     }
     setManualLines(
-      withWaitingChargeLine(
-        nextLines,
-        standalone.waitingTime,
-        standalone.waitingCharge
+      mergeSystemAndExtras(
+        withWaitingChargeLine(
+          nextLines,
+          standalone.waitingTime,
+          standalone.waitingCharge
+        ),
+        extraItems
       )
     );
     setManualGratuity(round2(pricing.gratuity).toFixed(2));
@@ -700,6 +750,7 @@ export default function AdminBillingPage() {
     standalone.pickupLocation,
     standalone.waitingTime,
     standalone.waitingCharge,
+    extraItems,
     isHourly,
     distanceMeters,
     hourlyDuration,
@@ -956,16 +1007,19 @@ export default function AdminBillingPage() {
         paymentMethodLabel: "Credit card",
         alreadyPaid: false,
       });
-      setManualLines(
-        r.lines?.length
+      {
+        const loaded = r.lines?.length
           ? r.lines
               .filter((l) => !isDiscountLine(l.label))
               .map((l) => ({
                 label: l.label,
                 amount: String(l.amount),
               }))
-          : [{ label: "Ride fare", amount: "" }]
-      );
+          : [{ label: "Ride fare", amount: "" }];
+        const { system, extras } = splitFareAndExtras(loaded);
+        setExtraItems(extras);
+        setManualLines(mergeSystemAndExtras(system, extras));
+      }
       setManualGratuity(
         r.gratuity && r.gratuity > 0 ? String(r.gratuity) : ""
       );
@@ -1154,6 +1208,7 @@ export default function AdminBillingPage() {
   function clearManualForm() {
     setStandalone(emptyStandalone());
     setManualLines([{ label: "Ride fare", amount: "" }]);
+    setExtraItems([]);
     setManualGratuity("");
     setLoadedBookingId(null);
     setLoadedReservationId(null);
@@ -1168,6 +1223,16 @@ export default function AdminBillingPage() {
     setEditingDraftId(null);
     setEditingDraftNumber(null);
     setStopRows([]);
+  }
+
+  /** Update extra items and keep Charges / totals in sync. */
+  function applyExtraItems(next: ManualLine[]) {
+    setExtraItems(next);
+    setFareManual(true);
+    setManualLines((prev) => {
+      const { system } = splitFareAndExtras(prev);
+      return mergeSystemAndExtras(system, next);
+    });
   }
 
   function syncStops(next: string[]) {
@@ -1452,7 +1517,11 @@ export default function AdminBillingPage() {
                 amount: Number.isFinite(l.amount) ? String(l.amount) : "",
               }))
           : [{ label: "Ride fare", amount: "" }];
-      setManualLines(lines);
+      {
+        const { system, extras } = splitFareAndExtras(lines);
+        setExtraItems(extras);
+        setManualLines(mergeSystemAndExtras(system, extras));
+      }
       setManualGratuity(
         inv.gratuity > 0 ? round2(inv.gratuity).toFixed(2) : ""
       );
@@ -2458,6 +2527,87 @@ export default function AdminBillingPage() {
                           className={`${fieldClass} min-h-[5.5rem] resize-y`}
                         />
                       </div>
+
+                      <div className="rounded-xl border border-gray-200 bg-[#fafbfc] p-3 sm:p-3.5 space-y-2.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <label className={`${labelClass} mb-0`}>
+                              Extra items
+                            </label>
+                            <p className="text-[10px] text-gray-400 mt-0.5">
+                              Add-ons the guest requested (water, flowers, etc.) —
+                              added to the invoice
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={extraItems.length >= 15}
+                            onClick={() =>
+                              applyExtraItems([...extraItems, emptyManualLine()])
+                            }
+                            className="shrink-0 text-[11px] font-semibold text-[#8B6914] hover:underline disabled:opacity-40 pt-0.5"
+                          >
+                            + Add item
+                          </button>
+                        </div>
+                        {extraItems.length === 0 ? (
+                          <p className="text-[12px] text-gray-400">
+                            No extras yet — tap Add item if the customer ordered
+                            something extra.
+                          </p>
+                        ) : (
+                          <div className="space-y-2">
+                            {extraItems.map((item, idx) => (
+                              <div
+                                key={`extra-${idx}`}
+                                className="grid grid-cols-[1fr_7.5rem_auto] gap-2 items-center"
+                              >
+                                <input
+                                  value={item.label}
+                                  onChange={(e) => {
+                                    const label = e.target.value;
+                                    applyExtraItems(
+                                      extraItems.map((row, i) =>
+                                        i === idx ? { ...row, label } : row
+                                      )
+                                    );
+                                  }}
+                                  placeholder="Item name (e.g. Bottled water)"
+                                  className={fieldClass}
+                                  autoComplete="off"
+                                />
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step="0.01"
+                                  value={item.amount}
+                                  onChange={(e) => {
+                                    const amount = e.target.value;
+                                    applyExtraItems(
+                                      extraItems.map((row, i) =>
+                                        i === idx ? { ...row, amount } : row
+                                      )
+                                    );
+                                  }}
+                                  placeholder="0.00"
+                                  className={`${fieldClass} tabular-nums text-right`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    applyExtraItems(
+                                      extraItems.filter((_, i) => i !== idx)
+                                    )
+                                  }
+                                  className="text-xs font-semibold text-rose-700 hover:underline px-1 shrink-0"
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -2536,14 +2686,13 @@ export default function AdminBillingPage() {
                           </button>
                           <button
                             type="button"
-                            disabled={manualLines.length >= 20}
-                            onClick={() => {
-                              setFareManual(true);
-                              setManualLines((rows) => [...rows, emptyManualLine()]);
-                            }}
+                            disabled={extraItems.length >= 15}
+                            onClick={() =>
+                              applyExtraItems([...extraItems, emptyManualLine()])
+                            }
                             className="text-[11px] font-semibold text-[#8B6914] hover:underline disabled:opacity-40"
                           >
-                            + Add line
+                            + Add item
                           </button>
                         </div>
                       </div>
@@ -2559,13 +2708,12 @@ export default function AdminBillingPage() {
                             value={line.label}
                             onChange={(e) => {
                               setFareManual(true);
-                              setManualLines((rows) =>
-                                rows.map((row, i) =>
-                                  i === idx
-                                    ? { ...row, label: e.target.value }
-                                    : row
-                                )
+                              const label = e.target.value;
+                              const next = manualLines.map((row, i) =>
+                                i === idx ? { ...row, label } : row
                               );
+                              setManualLines(next);
+                              setExtraItems(splitFareAndExtras(next).extras);
                             }}
                             placeholder="e.g. Ride fare"
                             className={fieldClass}
@@ -2575,13 +2723,12 @@ export default function AdminBillingPage() {
                               value={line.amount}
                               onChange={(e) => {
                                 setFareManual(true);
-                                setManualLines((rows) =>
-                                  rows.map((row, i) =>
-                                    i === idx
-                                      ? { ...row, amount: e.target.value }
-                                      : row
-                                  )
+                                const amount = e.target.value;
+                                const next = manualLines.map((row, i) =>
+                                  i === idx ? { ...row, amount } : row
                                 );
+                                setManualLines(next);
+                                setExtraItems(splitFareAndExtras(next).extras);
                               }}
                               placeholder="0.00"
                               inputMode="decimal"
@@ -2592,8 +2739,13 @@ export default function AdminBillingPage() {
                               disabled={manualLines.length <= 1}
                               onClick={() => {
                                 setFareManual(true);
-                                setManualLines((rows) =>
-                                  rows.filter((_, i) => i !== idx)
+                                const next = manualLines.filter((_, i) => i !== idx);
+                                const split = splitFareAndExtras(next);
+                                setExtraItems(split.extras);
+                                setManualLines(
+                                  split.system.length
+                                    ? mergeSystemAndExtras(split.system, split.extras)
+                                    : [{ label: "Ride fare", amount: "" }]
                                 );
                               }}
                               className="text-xs text-rose-700 font-semibold disabled:opacity-30 shrink-0 px-1"
