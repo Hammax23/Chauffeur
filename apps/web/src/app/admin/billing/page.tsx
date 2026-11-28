@@ -20,13 +20,23 @@ import {
   CopyPlus,
   ExternalLink,
   Trash2,
-  MapPin,
   Car,
   Clock,
   Users,
   Pencil,
   Plus,
   X,
+  Sparkles,
+  Hash,
+  Download,
+  Minus,
+  Plane,
+  Gift,
+  Percent,
+  ChevronRight,
+  ArrowLeft,
+  Package,
+  Route,
 } from "lucide-react";
 import { fleetData, type FleetVehicle } from "@/data/fleet";
 import { PARCEL_SERVICE_TYPE } from "@/lib/parcel";
@@ -79,13 +89,21 @@ type PendingCardCollect = {
 };
 
 const fieldClass =
-  "w-full min-h-11 rounded-lg border border-gray-200 px-3 py-2.5 text-sm bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#C9A063]/25 focus:border-[#C9A063]";
+  "w-full min-h-10 rounded-[10px] border border-[#e2e8f0] px-3 py-2 text-[13px] bg-white text-[#0f172a] placeholder-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-[#c59a4e]/25 focus:border-[#c59a4e]";
 const labelClass =
-  "block text-[11px] sm:text-[12px] font-semibold text-gray-500 uppercase tracking-wider mb-1.5";
+  "block text-[11px] font-semibold text-[#64748b] mb-1";
 const goldLabelClass =
-  "text-[11px] sm:text-[12px] font-semibold text-[#C9A063] uppercase tracking-wider";
+  "text-[11px] font-semibold text-[#b8893c]";
 const sectionEyebrow =
-  "text-[11px] sm:text-[12px] font-semibold tracking-[0.12em] uppercase text-[#C9A063] mb-0.5";
+  "text-[10px] font-bold tracking-[0.12em] uppercase text-[#b8893c] mb-0.5";
+const cardClass =
+  "bg-white border border-[#ece7dc] rounded-[16px] shadow-[0px_8px_24px_0px_rgba(15,23,41,0.04)] overflow-hidden";
+const stepBadgeClass =
+  "shrink-0 size-8 rounded-[10px] bg-gradient-to-r from-[#d9b46c] to-[#b8893c] flex items-center justify-center text-white text-[13px] font-extrabold";
+const goldBtnClass =
+  "inline-flex items-center justify-center gap-2 min-h-10 px-4 rounded-[10px] text-[13px] font-semibold bg-[#c59a4e] text-white shadow-[0px_6px_16px_-4px_rgba(196,153,77,0.35)] hover:brightness-105 disabled:opacity-40";
+const secondaryBtnClass =
+  "inline-flex items-center justify-center gap-2 min-h-10 px-4 rounded-[10px] text-[13px] font-semibold border border-[#cbd5e1] bg-white text-[#0f172a] hover:bg-[#f8fafc] disabled:opacity-40";
 
 const emptyStandalone = () => ({
   customerName: "",
@@ -185,59 +203,6 @@ function formatServiceFields(date: Date): { serviceDate: string; serviceTime: st
       hour12: true,
     }),
   };
-}
-
-function formatServiceTimeOnly(date: Date): string {
-  return date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
-}
-
-/** Parse typed time like "5:37 PM", "17:37", "5:37pm". */
-function parseTimeOnly(
-  timeStr: string
-): { hours: number; mins: number } | null {
-  const t = String(timeStr || "").trim().replace(/\s+/g, " ");
-  if (!t) return null;
-
-  const ampm = t.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
-  if (ampm) {
-    let hours = Number(ampm[1]);
-    const mins = Number(ampm[2]);
-    if (!Number.isFinite(hours) || !Number.isFinite(mins) || mins > 59) return null;
-    const ap = ampm[3].toUpperCase();
-    if (ap === "PM" && hours < 12) hours += 12;
-    if (ap === "AM" && hours === 12) hours = 0;
-    if (hours < 0 || hours > 23) return null;
-    return { hours, mins };
-  }
-
-  const m24 = t.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-  if (m24) {
-    const hours = Number(m24[1]);
-    const mins = Number(m24[2]);
-    if (
-      !Number.isFinite(hours) ||
-      !Number.isFinite(mins) ||
-      hours > 23 ||
-      mins > 59
-    ) {
-      return null;
-    }
-    return { hours, mins };
-  }
-
-  return null;
-}
-
-function applyTimeToDate(base: Date, timeStr: string): Date | null {
-  const parsed = parseTimeOnly(timeStr);
-  if (!parsed) return null;
-  const next = new Date(base);
-  next.setHours(parsed.hours, parsed.mins, 0, 0);
-  return Number.isNaN(next.getTime()) ? null : next;
 }
 
 function parseServiceDateTime(
@@ -425,31 +390,6 @@ function mergeSystemAndExtras(
     (e) => e.label.trim() || String(e.amount || "").trim()
   );
   return [...base, ...extraRows];
-}
-
-function waitingTimeLineLabel(waitingTime: string): string {
-  const t = String(waitingTime || "").trim();
-  return t ? `Waiting time (${t})` : "Waiting time";
-}
-
-/** Keep / update / remove the Waiting time charge line without wiping other lines. */
-function withWaitingChargeLine(
-  rows: ManualLine[],
-  waitingTime: string,
-  waitingCharge: string
-): ManualLine[] {
-  const without = rows.filter((l) => !isWaitingTimeLine(l.label));
-  const amt = Number(waitingCharge);
-  if (!Number.isFinite(amt) || Math.abs(amt) < 0.0001) {
-    return without.length ? without : [{ label: "Ride fare", amount: "" }];
-  }
-  return [
-    ...without,
-    {
-      label: waitingTimeLineLabel(waitingTime),
-      amount: round2(amt).toFixed(2),
-    },
-  ];
 }
 
 type Integrations = {
@@ -728,16 +668,7 @@ export default function AdminBillingPage() {
         amount: round2(pricing.airportPickupFee).toFixed(2),
       });
     }
-    setManualLines(
-      mergeSystemAndExtras(
-        withWaitingChargeLine(
-          nextLines,
-          standalone.waitingTime,
-          standalone.waitingCharge
-        ),
-        extraItems
-      )
-    );
+    setManualLines(mergeSystemAndExtras(nextLines, extraItems));
     setManualGratuity(round2(pricing.gratuity).toFixed(2));
     return true;
   }, [
@@ -748,8 +679,6 @@ export default function AdminBillingPage() {
     standalone.childSeats,
     standalone.specialRequirements,
     standalone.pickupLocation,
-    standalone.waitingTime,
-    standalone.waitingCharge,
     extraItems,
     isHourly,
     distanceMeters,
@@ -1658,28 +1587,48 @@ export default function AdminBillingPage() {
     }
   }
 
+  const statusChipLabel = editingDraftId
+    ? `Draft · ${editingDraftNumber || "editing"}`
+    : loadedBookingId
+      ? `Loaded · ${loadedBookingId}`
+      : "Unsaved · New invoice";
+
   return (
     <GoogleMapsProvider>
-      <div className="p-4 sm:p-6 lg:p-8 w-full max-w-[1600px] mx-auto space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold text-gray-900 tracking-tight flex items-center gap-2">
-              <FileText className="w-6 h-6 text-[#C9A063]" />
-              Billing &amp; Invoices
+      <div className="min-h-screen bg-[#f6f4ef]">
+      <div className="p-4 sm:p-6 lg:p-10 w-full max-w-[1440px] mx-auto space-y-6 lg:space-y-7">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-[12.5px] text-[#94a3b8]">
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span className="font-medium">Billing</span>
+              <span className="text-[#cbd5e1]">/</span>
+              <span className="font-medium">Invoices</span>
+              <span className="text-[#cbd5e1]">/</span>
+              <span className="font-semibold text-[#b8893c]">New manual invoice</span>
+            </div>
+            <h1 className="text-[28px] sm:text-[32px] font-extrabold text-[#0f172a] tracking-[-0.02em] leading-tight">
+              Create manual invoice
             </h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Walk-in or load a booking. Manual entry uses the same vehicle fare as
-              Custom Reservation.
+            <p className="text-[14px] text-[#64748b]">
+              Fill fields yourself or load a booking. Save as Draft anytime. Duplicate
+              from the list. Credit card → email only after payment.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium bg-white border border-gray-200 hover:bg-gray-50"
-          >
-            <RefreshCw className="w-4 h-4" />
-            Refresh
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-[#475569] shadow-sm">
+              <span className="size-1.5 rounded-full bg-[#eab308]" />
+              {statusChipLabel}
+            </div>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium bg-white border border-[#ece7dc] text-[#0f172a] hover:bg-white/80"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Refresh
+            </button>
+          </div>
         </div>
 
         {failedCount > 0 && (
@@ -1696,188 +1645,199 @@ export default function AdminBillingPage() {
         )}
 
         {/* Integrations */}
-        <section className="rounded-2xl border border-gray-200 bg-white p-5 space-y-4">
-          <h2 className="text-sm font-semibold text-gray-900 uppercase tracking-wide">
-            Archives &amp; books
-          </h2>
-          {!integrations?.encryptionConfigured && (
-            <p className="text-sm text-rose-700">
-              Set <code className="text-xs">INTEGRATION_TOKEN_ENCRYPTION_KEY</code> before connecting
-              QuickBooks/Dropbox.
-            </p>
+        <section className="space-y-2">
+          {(!integrations?.encryptionConfigured ||
+            !integrations?.billingHstNumberSet) && (
+            <div className="space-y-1.5">
+              {!integrations?.encryptionConfigured && (
+                <p className="text-[12px] text-rose-700">
+                  Set <code className="text-[11px]">INTEGRATION_TOKEN_ENCRYPTION_KEY</code> before
+                  connecting QuickBooks/Dropbox.
+                </p>
+              )}
+              {!integrations?.billingHstNumberSet && (
+                <p className="text-[12px] text-amber-800">
+                  Set <code className="text-[11px]">BILLING_HST_NUMBER</code> so tax invoices show
+                  your CRA registration.
+                </p>
+              )}
+            </div>
           )}
-          {!integrations?.billingHstNumberSet && (
-            <p className="text-sm text-amber-800">
-              Set <code className="text-xs">BILLING_HST_NUMBER</code> so tax invoices show your CRA
-              registration.
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 rounded-[14px] border border-[#ece7dc] bg-white/80 px-3.5 py-2.5">
+            <p className="text-[10.5px] font-bold tracking-[0.12em] uppercase text-[#94a3b8] shrink-0 sm:pr-1">
+              Archives
             </p>
-          )}
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-gray-100 p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="font-medium text-gray-900">QuickBooks Online</p>
+            <div className="hidden sm:block h-4 w-px bg-[#ece7dc] shrink-0" />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 flex-1 min-w-0">
+              <div className="inline-flex items-center gap-2 min-w-0">
+                <span className="text-[13px] font-semibold text-[#0f172a]">
+                  QuickBooks
+                </span>
                 {badge(integrations?.quickbooks.connected ? "DONE" : "PENDING")}
-              </div>
-              <p className="text-xs text-gray-500">
-                {integrations?.quickbooks.connected
-                  ? `Connected${integrations.quickbooks.connectedByEmail ? ` by ${integrations.quickbooks.connectedByEmail}` : ""}`
-                  : "Owner OAuth connect required"}
-              </p>
-              {isOwner && (
-                <div className="flex gap-2 pt-1">
-                  {!integrations?.quickbooks.connected ? (
+                <span className="text-[11px] text-[#64748b] truncate max-w-[10rem] sm:max-w-[14rem]">
+                  {integrations?.quickbooks.connected
+                    ? `Connected${integrations.quickbooks.connectedByEmail ? ` · ${integrations.quickbooks.connectedByEmail}` : ""}`
+                    : "OAuth required"}
+                </span>
+                {isOwner &&
+                  (!integrations?.quickbooks.connected ? (
                     <button
                       type="button"
                       disabled={!integrations?.quickbooks.envReady}
                       onClick={() => void connect("QUICKBOOKS")}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md bg-[#C9A063] text-black disabled:opacity-40"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#b8893c] hover:underline disabled:opacity-40"
                     >
-                      <Link2 className="w-3.5 h-3.5" />
+                      <Link2 className="w-3 h-3" />
                       Connect
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => void disconnect("QUICKBOOKS")}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md border border-rose-200 text-rose-700"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 hover:underline"
                     >
-                      <Unlink className="w-3.5 h-3.5" />
+                      <Unlink className="w-3 h-3" />
                       Disconnect
                     </button>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="rounded-xl border border-gray-100 p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="font-medium text-gray-900">Dropbox</p>
-                {badge(integrations?.dropbox.connected ? "DONE" : "PENDING")}
+                  ))}
               </div>
-              <p className="text-xs text-gray-500">
-                {integrations?.dropbox.folderPath || "Company Invoices folder"}
-              </p>
-              {isOwner && (
-                <div className="flex gap-2 pt-1">
-                  {!integrations?.dropbox.connected ? (
+              <div className="hidden sm:block h-4 w-px bg-[#ece7dc] shrink-0" />
+              <div className="inline-flex items-center gap-2 min-w-0">
+                <span className="text-[13px] font-semibold text-[#0f172a]">
+                  Dropbox
+                </span>
+                {badge(integrations?.dropbox.connected ? "DONE" : "PENDING")}
+                <span className="text-[11px] text-[#64748b] truncate max-w-[10rem] sm:max-w-[14rem]">
+                  {integrations?.dropbox.folderPath || "Invoices folder"}
+                </span>
+                {isOwner &&
+                  (!integrations?.dropbox.connected ? (
                     <button
                       type="button"
                       disabled={!integrations?.dropbox.envReady}
                       onClick={() => void connect("DROPBOX")}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md bg-[#C9A063] text-black disabled:opacity-40"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#b8893c] hover:underline disabled:opacity-40"
                     >
-                      <Link2 className="w-3.5 h-3.5" />
+                      <Link2 className="w-3 h-3" />
                       Connect
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => void disconnect("DROPBOX")}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md border border-rose-200 text-rose-700"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 hover:underline"
                     >
-                      <Unlink className="w-3.5 h-3.5" />
+                      <Unlink className="w-3 h-3" />
                       Disconnect
                     </button>
-                  )}
-                </div>
-              )}
+                  ))}
+              </div>
             </div>
           </div>
         </section>
 
         {/* Standalone manual invoice (+ optional load from booking) */}
-        <section id="create-manual-invoice" className="space-y-4">
-          <div className="rounded-2xl border border-gray-200/80 bg-white shadow-sm overflow-hidden">
-            <div className="px-4 sm:px-5 pt-4 sm:pt-5 pb-4 border-b border-gray-100 space-y-4">
-              <div>
-                <p className={sectionEyebrow}>Billing</p>
-                <h2 className="text-base sm:text-lg font-semibold text-gray-900 tracking-tight">
-                  Create manual invoice
-                </h2>
-                <p className="text-[12px] text-gray-500 mt-0.5">
-                  Fill fields yourself or load a booking. Save as Draft anytime. Duplicate
-                  from the list. Credit card → email only after payment.
+        <section id="create-manual-invoice" className="space-y-6">
+          {/* Quick Start — slim navy bar */}
+          <div className="rounded-[14px] bg-gradient-to-r from-[#0f172a] to-[#24314f] px-3 sm:px-4 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="size-8 rounded-[9px] bg-gradient-to-br from-[#d9b46c] to-[#b8893c] flex items-center justify-center">
+                <Sparkles className="w-3.5 h-3.5 text-[#0f172a]" strokeWidth={2.25} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-white leading-tight">
+                  Load reservation
+                </p>
+                <p className="text-[10.5px] text-[#8592aa] leading-tight hidden sm:block">
+                  Booking ID → guest, trip &amp; fare
                 </p>
               </div>
-
-              <div className="rounded-xl border border-gray-200 bg-gray-50/80 p-3 sm:p-3.5">
-                <label className={labelClass}>Load from reservation</label>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    value={manualReservationId}
-                    onChange={(e) => setManualReservationId(e.target.value)}
-                    placeholder="SARJ-MWTJ66FC575"
-                    className={`${fieldClass} flex-1 font-mono text-[13px]`}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        void loadReservationIntoForm();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    disabled={
-                      !manualReservationId.trim() || busyId === "load_reservation"
-                    }
-                    onClick={() => void loadReservationIntoForm()}
-                    className="px-4 min-h-11 rounded-lg text-sm font-semibold bg-gray-900 text-white disabled:opacity-40 whitespace-nowrap"
-                  >
-                    {busyId === "load_reservation" ? "Loading…" : "Load into form"}
-                  </button>
-                </div>
-                {(editingDraftId || loadedBookingId) && (
-                  <div className="mt-3 rounded-lg border border-[#C9A063]/30 bg-[#C9A063]/8 px-3 py-2 text-[12px] text-[#5c4a1f] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                    <p>
-                      {editingDraftId ? (
-                        <>
-                          Editing draft{" "}
-                          <span className="font-semibold text-[#8B6914]">
-                            {editingDraftNumber || editingDraftId}
-                          </span>
-                          {loadedBookingId ? ` · ${loadedBookingId}` : ""} — Save draft
-                          or Create &amp; collect when ready.
-                        </>
-                      ) : (
-                        <>
-                          <span className="font-semibold text-[#8B6914]">
-                            {loadedBookingId}
-                          </span>
-                          {loadedReservationId ? " · linked to reservation" : ""} —
-                          review all fields, then collect payment.
-                        </>
-                      )}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        clearManualForm();
-                        setPendingCard(null);
-                        setMessage("Form cleared");
-                      }}
-                      className="text-[11px] font-semibold text-[#8B6914] hover:underline whitespace-nowrap shrink-0"
-                    >
-                      Clear form
-                    </button>
-                  </div>
-                )}
-              </div>
             </div>
+            <div className="flex-1 flex items-center gap-2 min-w-0">
+              <div className="flex-1 flex items-center gap-2 min-h-10 rounded-[10px] bg-white/[0.06] border border-white/15 px-3">
+                <Hash className="w-3.5 h-3.5 text-[#8592aa] shrink-0" />
+                <input
+                  value={manualReservationId}
+                  onChange={(e) => setManualReservationId(e.target.value)}
+                  placeholder="SARJ-MWTJ66FC575"
+                  className="flex-1 bg-transparent border-0 outline-none text-[13px] text-white placeholder-[#8592aa] font-medium tracking-wide min-w-0"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void loadReservationIntoForm();
+                    }
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                disabled={
+                  !manualReservationId.trim() || busyId === "load_reservation"
+                }
+                onClick={() => void loadReservationIntoForm()}
+                className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3.5 rounded-[10px] text-[13px] font-semibold bg-[#c59a4e] text-white whitespace-nowrap hover:brightness-105 disabled:opacity-40"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {busyId === "load_reservation" ? "Loading…" : "Load"}
+              </button>
+            </div>
+          </div>
 
-            <div className="p-4 sm:p-5">
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6 lg:items-start">
-                <div className="lg:col-span-2 space-y-4">
+          {(editingDraftId || loadedBookingId) && (
+            <div className="rounded-[14px] border border-[#c59a4e]/35 bg-[#c59a4e]/10 px-4 py-3 text-[13px] text-[#5c4a1f] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <p>
+                {editingDraftId ? (
+                  <>
+                    Editing draft{" "}
+                    <span className="font-semibold text-[#8B6914]">
+                      {editingDraftNumber || editingDraftId}
+                    </span>
+                    {loadedBookingId ? ` · ${loadedBookingId}` : ""} — Save draft or
+                    Create &amp; collect when ready.
+                  </>
+                ) : (
+                  <>
+                    <span className="font-semibold text-[#8B6914]">
+                      {loadedBookingId}
+                    </span>
+                    {loadedReservationId ? " · linked to reservation" : ""} — review
+                    all fields, then collect payment.
+                  </>
+                )}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  clearManualForm();
+                  setPendingCard(null);
+                  setMessage("Form cleared");
+                }}
+                className="text-[12px] font-semibold text-[#8B6914] hover:underline whitespace-nowrap shrink-0"
+              >
+                Clear form
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_400px] gap-6 items-start">
+            <div className="space-y-6 min-w-0">
                   {/* Customer */}
-                  <div className="rounded-xl border border-gray-200 overflow-hidden">
-                    <div className="px-3.5 sm:px-4 pt-3.5 pb-2 bg-white">
-                      <p className={sectionEyebrow}>Guest</p>
-                      <h3 className="text-sm sm:text-base font-semibold text-gray-900">
-                        Customer
-                      </h3>
+                  <div className={`${cardClass} p-4 sm:p-5 space-y-3.5`}>
+                    <div className="flex items-center gap-2.5">
+                      <div className={stepBadgeClass}>1</div>
+                      <div className="min-w-0 flex-1">
+                        <p className={sectionEyebrow}>Guest</p>
+                        <h3 className="text-[15px] font-bold text-[#0f172a] tracking-tight">
+                          Customer
+                        </h3>
+                      </div>
                     </div>
-                    <div className="px-3.5 sm:px-4 pb-3.5 space-y-3">
-                      <div className="grid sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-3">
+                      <div className="grid sm:grid-cols-2 gap-3">
                         <div>
-                          <label className={labelClass}>Full name *</label>
+                          <label className={labelClass}>
+                            Full name <span className="text-[#b8893c]">*</span>
+                          </label>
                           <input
                             value={standalone.customerName}
                             onChange={(e) =>
@@ -1906,12 +1866,9 @@ export default function AdminBillingPage() {
                         </div>
                       </div>
                       <div>
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <div className="flex items-center justify-between gap-2 mb-1">
                           <label className={labelClass + " !mb-0"}>
-                            Email *{" "}
-                            <span className="normal-case tracking-normal font-normal text-gray-400">
-                              — all get invoice when paid
-                            </span>
+                            Email <span className="text-[#b8893c]">*</span>
                           </label>
                           {standalone.customerEmails.length < 5 && (
                             <button
@@ -1922,13 +1879,14 @@ export default function AdminBillingPage() {
                                   customerEmails: [...s.customerEmails, ""],
                                 }))
                               }
-                              className="text-[11px] font-semibold text-[#8B6914] hover:underline"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#b8893c] hover:underline"
                             >
-                              + Add email
+                              <Plus className="w-3 h-3" />
+                              Add email
                             </button>
                           )}
                         </div>
-                        <div className="space-y-2">
+                        <div className="space-y-1.5">
                           {standalone.customerEmails.map((value, idx) => (
                             <div key={idx} className="flex gap-2 items-center">
                               <input
@@ -1962,7 +1920,7 @@ export default function AdminBillingPage() {
                                       ),
                                     }))
                                   }
-                                  className="text-xs font-semibold text-rose-700 shrink-0"
+                                  className="text-[11px] font-semibold text-rose-700 shrink-0"
                                 >
                                   Remove
                                 </button>
@@ -1971,10 +1929,16 @@ export default function AdminBillingPage() {
                           ))}
                         </div>
                       </div>
-                      <div className="pt-1">
-                        <p className="text-[11px] text-gray-500 mb-2">
-                          Pickup guest — if assistant booked but you pick up someone else
-                        </p>
+                      <div className="rounded-[12px] border border-[#ece7dc] bg-[#faf8f4] p-3 space-y-2.5">
+                        <div className="flex items-center gap-2">
+                          <Users className="w-3.5 h-3.5 text-[#b8893c] shrink-0" />
+                          <p className="text-[12px] font-semibold text-[#0f172a]">
+                            Pickup guest
+                          </p>
+                          <span className="text-[11px] text-[#94a3b8] truncate">
+                            if different from payer
+                          </span>
+                        </div>
                         <div className="grid sm:grid-cols-2 gap-2.5">
                           <div>
                             <label className={labelClass}>Pickup name</label>
@@ -2012,21 +1976,30 @@ export default function AdminBillingPage() {
                   </div>
 
                   {/* Trip */}
-                  <div className="rounded-xl border border-gray-200 overflow-hidden">
-                    <div className="px-3.5 sm:px-4 pt-3.5 pb-2 bg-white">
-                      <p className={sectionEyebrow}>Trip</p>
-                      <h3 className="text-sm sm:text-base font-semibold text-gray-900">
-                        Ride details
-                      </h3>
+                  <div className={`${cardClass} p-4 sm:p-5 space-y-3.5`}>
+                    <div className="flex items-center gap-2.5">
+                      <div className={stepBadgeClass}>2</div>
+                      <div className="min-w-0 flex-1">
+                        <p className={sectionEyebrow}>Trip</p>
+                        <h3 className="text-[15px] font-bold text-[#0f172a] tracking-tight">
+                          Ride details
+                        </h3>
+                      </div>
                     </div>
-                    <div className="px-3.5 sm:px-4 pb-3.5 space-y-3">
+                    <div className="space-y-3.5">
                       <div
-                        className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-gray-100 border border-gray-200/70"
+                        className="grid grid-cols-3 gap-1 p-1 rounded-[14px] bg-[#f1efe9] border border-[#ece7dc]"
                         role="tablist"
                         aria-label="Service type"
                       >
                         {MANUAL_SERVICE_TYPES.map((t) => {
                           const active = standalone.serviceType === t.value;
+                          const Icon =
+                            t.label === "Hourly"
+                              ? Clock
+                              : t.label === "Parcel"
+                                ? Package
+                                : Route;
                           return (
                             <button
                               key={t.value}
@@ -2040,12 +2013,13 @@ export default function AdminBillingPage() {
                                   serviceType: t.value,
                                 }));
                               }}
-                              className={`min-h-11 px-1.5 sm:px-2 py-2 rounded-lg text-[11px] sm:text-[12px] font-semibold tracking-wide transition-all ${
+                              className={`min-h-9 px-2 py-2 rounded-[8px] text-[12px] font-semibold tracking-wide transition-all inline-flex items-center justify-center gap-1.5 ${
                                 active
-                                  ? "bg-gray-900 text-white shadow-sm"
-                                  : "text-gray-600 hover:text-gray-900"
+                                  ? "bg-[#0f172a] text-white shadow-sm"
+                                  : "text-[#64748b] hover:text-[#0f172a]"
                               }`}
                             >
+                              <Icon className="w-3.5 h-3.5" />
                               {t.label}
                             </button>
                           );
@@ -2061,96 +2035,77 @@ export default function AdminBillingPage() {
                         </p>
                       ) : null}
 
-                      <div className="rounded-xl border border-gray-200 divide-y divide-gray-100 overflow-hidden">
-                        <div className="px-3 py-2.5 bg-white">
-                          <div className="flex items-center gap-2 mb-1">
-                            <MapPin
-                              className="w-3.5 h-3.5 text-[#C9A063] shrink-0"
-                              strokeWidth={2}
-                            />
-                            <label className={goldLabelClass}>Pickup</label>
+                      {/* Route timeline: Pickup → Stops → Drop-off */}
+                      <div className="rounded-[16px] border border-[#ece7dc] bg-[#fafbfc] p-4 space-y-0">
+                        <div className="flex gap-3">
+                          <div className="flex flex-col items-center pt-3 w-5 shrink-0">
+                            <span className="size-4 rounded-full bg-[#22c55e] ring-4 ring-[#22c55e]/15" />
+                            {!isHourly ? (
+                              <span className="w-0.5 flex-1 min-h-[28px] bg-[#e2e8f0] my-1" />
+                            ) : null}
                           </div>
-                          <PlacesAutocomplete
-                            value={standalone.pickupLocation}
-                            onChange={(val) => {
-                              setFareManual(false);
-                              setStandalone((s) => ({
-                                ...s,
-                                pickupLocation: val,
-                              }));
-                            }}
-                            placeholder="Pickup address"
-                            className={fieldClass}
-                          />
-                        </div>
-                        {!isHourly && (
-                          <div className="px-3 py-2.5 bg-white">
-                            <div className="flex items-center gap-2 mb-1">
-                              <MapPin
-                                className="w-3.5 h-3.5 text-rose-500 shrink-0"
-                                strokeWidth={2}
-                              />
-                              <label className={goldLabelClass}>Drop-off</label>
-                            </div>
+                          <div className="flex-1 pb-3 min-w-0">
+                            <label className={goldLabelClass}>Pickup</label>
                             <PlacesAutocomplete
-                              value={standalone.dropoffLocation}
+                              value={standalone.pickupLocation}
                               onChange={(val) => {
                                 setFareManual(false);
                                 setStandalone((s) => ({
                                   ...s,
-                                  dropoffLocation: val,
+                                  pickupLocation: val,
                                 }));
                               }}
-                              placeholder="Drop-off address"
+                              placeholder="Pickup address"
                               className={fieldClass}
                             />
                           </div>
-                        )}
+                        </div>
                         {!isHourly && (
-                          <div className="px-3 py-2.5 bg-white space-y-2.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <label className={`${labelClass} !mb-0`}>
-                                Stops (optional)
-                              </label>
-                              <button
-                                type="button"
-                                disabled={stopRows.length >= MAX_MANUAL_STOPS}
-                                onClick={() => {
-                                  if (stopRows.length >= MAX_MANUAL_STOPS) return;
-                                  syncStops([...stopRows, ""]);
-                                }}
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8B6914] hover:underline disabled:opacity-40 disabled:no-underline"
-                              >
-                                <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
-                                Add stop
-                              </button>
+                          <div className="flex gap-3">
+                            <div className="flex flex-col items-center w-5 shrink-0">
+                              <span className="size-2.5 rounded-full bg-[#94a3b8]" />
+                              <span className="w-0.5 flex-1 min-h-[28px] bg-[#e2e8f0] my-1" />
                             </div>
-                            {stopRows.length === 0 ? (
-                              <p className="text-[11px] text-gray-400">
-                                No stops — tap Add stop for Google address suggestions.
-                              </p>
-                            ) : (
-                              stopRows.map((stop, index) => (
-                                <div key={`stop-${index}`} className="space-y-1">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
-                                      Stop {index + 1}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        syncStops(
-                                          stopRows.filter((_, i) => i !== index)
-                                        )
-                                      }
-                                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
-                                      aria-label={`Remove stop ${index + 1}`}
-                                    >
-                                      <X className="w-3 h-3" />
-                                      Remove
-                                    </button>
-                                  </div>
-                                  <div className="relative">
+                            <div className="flex-1 pb-3 min-w-0 space-y-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <label className={`${labelClass} !mb-0`}>Stops</label>
+                                <button
+                                  type="button"
+                                  disabled={stopRows.length >= MAX_MANUAL_STOPS}
+                                  onClick={() => {
+                                    if (stopRows.length >= MAX_MANUAL_STOPS) return;
+                                    syncStops([...stopRows, ""]);
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#b8893c] hover:underline disabled:opacity-40"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                  Add stop
+                                </button>
+                              </div>
+                              {stopRows.length === 0 ? (
+                                <p className="text-[12px] text-[#94a3b8]">
+                                  No stops — tap Add stop for Google address suggestions.
+                                </p>
+                              ) : (
+                                stopRows.map((stop, index) => (
+                                  <div key={`stop-${index}`} className="space-y-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[11px] font-semibold text-[#64748b]">
+                                        Stop {index + 1}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          syncStops(
+                                            stopRows.filter((_, i) => i !== index)
+                                          )
+                                        }
+                                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
+                                      >
+                                        <X className="w-3 h-3" />
+                                        Remove
+                                      </button>
+                                    </div>
                                     <PlacesAutocomplete
                                       value={stop}
                                       onChange={(val) => {
@@ -2162,382 +2117,50 @@ export default function AdminBillingPage() {
                                       className={fieldClass}
                                     />
                                   </div>
-                                </div>
-                              ))
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="grid sm:grid-cols-2 gap-2.5">
-                        <div>
-                          <label className={labelClass}>Pick-up date &amp; time</label>
-                          <div className="relative reservation-datepicker">
-                            <DatePicker
-                              selected={pickupDateTime}
-                              onChange={(date: Date | null) => {
-                                // Ignore null mid-typing (incomplete parse) so staff can type freely.
-                                if (!date) return;
-                                setPickupDateTime(date);
-                                setStandalone((s) => ({
-                                  ...s,
-                                  ...formatServiceFields(date),
-                                }));
-                              }}
-                              onChangeRaw={(e) => {
-                                const raw = (e.target as HTMLInputElement)?.value;
-                                if (!raw?.trim()) {
-                                  setPickupDateTime(null);
-                                  setStandalone((s) => ({
-                                    ...s,
-                                    serviceDate: "",
-                                    serviceTime: "",
-                                  }));
-                                }
-                              }}
-                              customInput={
-                                <BillingDateTimeInput
-                                  className={fieldClass + " pr-9"}
-                                  onBlur={(e) => {
-                                    const parsed = parseLooseDateTime(e.target.value);
-                                    if (!parsed) return;
-                                    setPickupDateTime(parsed);
-                                    setStandalone((s) => ({
-                                      ...s,
-                                      ...formatServiceFields(parsed),
-                                    }));
-                                  }}
-                                />
-                              }
-                              showTimeSelect
-                              timeIntervals={15}
-                              timeCaption="Time"
-                              dateFormat={[
-                                "MMM d, yyyy  h:mm aa",
-                                "MMM d, yyyy h:mm aa",
-                                "MM/dd/yyyy h:mm aa",
-                                "dd/MM/yyyy h:mm aa",
-                                "yyyy-MM-dd h:mm aa",
-                                "yyyy-MM-dd HH:mm",
-                              ]}
-                              timeFormat="h:mm aa"
-                              minTime={new Date(new Date().setHours(0, 0, 0, 0))}
-                              maxTime={new Date(new Date().setHours(23, 45, 0, 0))}
-                              placeholderText="Type or select date & time"
-                              withPortal
-                            />
-                            <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none">
-                              <Clock
-                                className="w-3.5 h-3.5 text-gray-400"
-                                strokeWidth={1.75}
-                              />
+                                ))
+                              )}
                             </div>
                           </div>
-                          <p className="text-[10px] text-gray-400 mt-1">
-                            Pick date &amp; time from calendar, or type below
-                          </p>
-                          {pickupDateTime ? (
-                            <div className="mt-2.5">
-                              <label className={labelClass}>Time</label>
-                              <input
-                                type="text"
-                                inputMode="text"
-                                autoComplete="off"
-                                spellCheck={false}
-                                value={standalone.serviceTime}
-                                onChange={(e) => {
-                                  const raw = e.target.value;
+                        )}
+                        {!isHourly && (
+                          <div className="flex gap-3">
+                            <div className="flex flex-col items-center pt-3 w-5 shrink-0">
+                              <span className="size-4 rounded-full bg-[#c59a4e] ring-4 ring-[#c59a4e]/15" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <label className={goldLabelClass}>Drop-off</label>
+                              <PlacesAutocomplete
+                                value={standalone.dropoffLocation}
+                                onChange={(val) => {
+                                  setFareManual(false);
                                   setStandalone((s) => ({
                                     ...s,
-                                    serviceTime: raw,
+                                    dropoffLocation: val,
                                   }));
                                 }}
-                                onBlur={(e) => {
-                                  if (!pickupDateTime) return;
-                                  const next = applyTimeToDate(
-                                    pickupDateTime,
-                                    e.target.value
-                                  );
-                                  if (!next) {
-                                    // Invalid type — snap back to last good time.
-                                    setStandalone((s) => ({
-                                      ...s,
-                                      serviceTime: formatServiceTimeOnly(pickupDateTime),
-                                    }));
-                                    return;
-                                  }
-                                  setPickupDateTime(next);
-                                  setStandalone((s) => ({
-                                    ...s,
-                                    ...formatServiceFields(next),
-                                  }));
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key !== "Enter") return;
-                                  e.preventDefault();
-                                  (e.target as HTMLInputElement).blur();
-                                }}
-                                placeholder="e.g. 5:37 PM"
+                                placeholder="Drop-off address"
                                 className={fieldClass}
                               />
-                              <p className="text-[10px] text-gray-400 mt-1">
-                                Type any time (not only 15‑min slots), e.g. 5:37 PM
-                              </p>
                             </div>
-                          ) : null}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2 mb-1.5">
-                            <Car className="w-3.5 h-3.5 text-gray-400" />
-                            <label className={labelClass + " !mb-0"}>Vehicle</label>
-                          </div>
-                          <select
-                            value={vehicleId || selectedFleetVehicle?.id || ""}
-                            onChange={(e) => {
-                              const id = e.target.value;
-                              const v = findFleetVehicle(fleetVehicles, id);
-                              setVehicleId(id);
-                              setFareManual(false);
-                              setStandalone((s) => ({
-                                ...s,
-                                vehicle: v?.name || v?.dropdownName || "",
-                              }));
-                            }}
-                            className={fieldClass}
-                          >
-                            <option value="">Select vehicle…</option>
-                            {!selectedFleetVehicle && standalone.vehicle ? (
-                              <option value="">
-                                {standalone.vehicle} (from booking — pick fleet match)
-                              </option>
-                            ) : null}
-                            {fleetVehicles.map((v) => (
-                              <option key={v.id} value={v.id}>
-                                {v.dropdownName || v.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        {isHourly ? (
-                          <div>
-                            <label className={labelClass}>Hours</label>
-                            <select
-                              value={hourlyDuration}
-                              onChange={(e) => {
-                                setFareManual(false);
-                                setHourlyDuration(Number(e.target.value) || APP_MIN_HOURLY_HOURS);
-                              }}
-                              className={fieldClass}
-                            >
-                              {APP_HOURLY_DURATIONS.map((h) => (
-                                <option key={h} value={h}>
-                                  {h} hour{h === 1 ? "" : "s"}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        ) : (
-                          <div>
-                            <div className="flex items-center gap-2 mb-1.5">
-                              <Users className="w-3.5 h-3.5 text-gray-400" />
-                              <label className={labelClass + " !mb-0"}>
-                                Passengers
-                              </label>
-                            </div>
-                            <input
-                              type="number"
-                              min={1}
-                              value={standalone.passengers}
-                              onChange={(e) =>
-                                setStandalone((s) => ({
-                                  ...s,
-                                  passengers: e.target.value,
-                                }))
-                              }
-                              className={fieldClass}
-                            />
                           </div>
                         )}
                       </div>
 
-                      {isHourly && (
-                        <div>
-                          <div className="flex items-center gap-2 mb-1.5">
-                            <Users className="w-3.5 h-3.5 text-gray-400" />
-                            <label className={labelClass + " !mb-0"}>
-                              Passengers
-                            </label>
-                          </div>
-                          <input
-                            type="number"
-                            min={1}
-                            value={standalone.passengers}
-                            onChange={(e) =>
-                              setStandalone((s) => ({
-                                ...s,
-                                passengers: e.target.value,
-                              }))
-                            }
-                            className={fieldClass}
-                          />
-                        </div>
-                      )}
-
-                      <div className="grid sm:grid-cols-2 gap-2.5">
-                        <div>
-                          <label className={labelClass}>
-                            Distance{" "}
-                            {routeBusy ? (
-                              <span className="normal-case tracking-normal font-normal text-[#8B6914]">
-                                · routing…
-                              </span>
-                            ) : null}
-                          </label>
-                          <input
-                            value={standalone.distance}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setFareManual(false);
-                              setDistanceMeters(parseDistanceMeters(val));
-                              setStandalone((s) => ({ ...s, distance: val }));
-                            }}
-                            placeholder="Auto from route, or e.g. 24.5 km"
-                            className={fieldClass}
-                          />
-                        </div>
-                        <div>
-                          <label className={labelClass}>Duration</label>
-                          <input
-                            value={standalone.duration}
-                            onChange={(e) =>
-                              setStandalone((s) => ({
-                                ...s,
-                                duration: e.target.value,
-                              }))
-                            }
-                            placeholder="Auto from route"
-                            className={fieldClass}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid sm:grid-cols-2 gap-2.5">
-                        <div>
-                          <label className={labelClass}>Waiting time</label>
-                          <input
-                            value={standalone.waitingTime}
-                            onChange={(e) => {
-                              const waitingTime = e.target.value;
-                              setStandalone((s) => ({ ...s, waitingTime }));
-                              setManualLines((rows) =>
-                                withWaitingChargeLine(
-                                  rows,
-                                  waitingTime,
-                                  standalone.waitingCharge
-                                )
-                              );
-                            }}
-                            placeholder="e.g. 15 min"
-                            className={fieldClass}
-                            autoComplete="off"
-                          />
-                        </div>
-                        <div>
-                          <label className={labelClass}>
-                            Waiting charges ($)
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            value={standalone.waitingCharge}
-                            onChange={(e) => {
-                              const waitingCharge = e.target.value;
-                              setStandalone((s) => ({ ...s, waitingCharge }));
-                              setFareManual(true);
-                              setManualLines((rows) =>
-                                withWaitingChargeLine(
-                                  rows,
-                                  standalone.waitingTime,
-                                  waitingCharge
-                                )
-                              );
-                            }}
-                            placeholder="0.00"
-                            className={fieldClass}
-                          />
-                          <p className="text-[10px] text-gray-400 mt-1">
-                            Admin / billing sets the amount — adds a fare line
-                          </p>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className={labelClass}>Discount (%)</label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          step="0.01"
-                          value={standalone.discountPercent}
-                          onChange={(e) =>
-                            setStandalone((s) => ({
-                              ...s,
-                              discountPercent: e.target.value,
-                            }))
-                          }
-                          placeholder="e.g. 10"
-                          className={fieldClass}
-                        />
-                        <p className="text-[10px] text-gray-400 mt-1">
-                          {manualDiscount > 0
-                            ? `= −$${manualDiscount.toFixed(2)} CAD before HST`
-                            : "Percent of subtotal — subtracted before HST"}
-                        </p>
-                      </div>
-
-                      <div>
-                        <label className={labelClass}>Flight number</label>
-                        <input
-                          value={standalone.flightNumber}
-                          onChange={(e) =>
-                            setStandalone((s) => ({
-                              ...s,
-                              flightNumber: e.target.value,
-                            }))
-                          }
-                          placeholder="e.g. AC123"
-                          className={fieldClass}
-                          autoComplete="off"
-                        />
-                      </div>
-
-                      <div>
-                        <label className={labelClass}>Special Details</label>
-                        <textarea
-                          value={standalone.specialRequirements}
-                          onChange={(e) =>
-                            setStandalone((s) => ({
-                              ...s,
-                              specialRequirements: e.target.value,
-                            }))
-                          }
-                          placeholder="Notes for driver / billing (optional)"
-                          rows={3}
-                          className={`${fieldClass} min-h-[5.5rem] resize-y`}
-                        />
-                      </div>
-
-                      <div className="rounded-xl border border-gray-200 bg-[#fafbfc] p-3 sm:p-3.5 space-y-2.5">
+                      <div className="rounded-[16px] border border-[#ece7dc] bg-[#faf8f4] p-4 space-y-3">
                         <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <label className={`${labelClass} mb-0`}>
-                              Extra items
-                            </label>
-                            <p className="text-[10px] text-gray-400 mt-0.5">
-                              Add-ons the guest requested (water, flowers, etc.) —
-                              added to the invoice
-                            </p>
+                          <div className="flex items-start gap-3">
+                            <div className="size-9 rounded-[10px] bg-white border border-[#ece7dc] flex items-center justify-center shrink-0">
+                              <Gift className="w-[18px] h-[18px] text-[#b8893c]" />
+                            </div>
+                            <div>
+                              <p className="text-[14px] font-semibold text-[#0f172a]">
+                                Extra items
+                              </p>
+                              <p className="text-[12px] text-[#64748b]">
+                                Add-ons the guest requested (water, flowers, etc.) —
+                                added to the invoice
+                              </p>
+                            </div>
                           </div>
                           <button
                             type="button"
@@ -2545,13 +2168,14 @@ export default function AdminBillingPage() {
                             onClick={() =>
                               applyExtraItems([...extraItems, emptyManualLine()])
                             }
-                            className="shrink-0 text-[11px] font-semibold text-[#8B6914] hover:underline disabled:opacity-40 pt-0.5"
+                            className="shrink-0 inline-flex items-center gap-1 text-[12px] font-semibold text-[#b8893c] hover:underline disabled:opacity-40"
                           >
-                            + Add item
+                            <Plus className="w-3.5 h-3.5" />
+                            Add item
                           </button>
                         </div>
                         {extraItems.length === 0 ? (
-                          <p className="text-[12px] text-gray-400">
+                          <p className="text-[13px] text-[#94a3b8] rounded-[10px] bg-white/70 border border-[#ece7dc] px-3.5 py-2.5">
                             No extras yet — tap Add item if the customer ordered
                             something extra.
                           </p>
@@ -2608,100 +2232,312 @@ export default function AdminBillingPage() {
                           </div>
                         )}
                       </div>
-                    </div>
-                  </div>
 
-                  {/* Payment method (mobile also in sidebar CTA) */}
-                  <div className="rounded-xl border border-gray-200 overflow-hidden lg:hidden">
-                    <div className="px-3.5 sm:px-4 pt-3.5 pb-2">
-                      <p className={sectionEyebrow}>Payment</p>
-                      <h3 className="text-sm font-semibold text-gray-900">
-                        How they pay
-                      </h3>
-                    </div>
-                    <div className="px-3.5 sm:px-4 pb-3.5 space-y-3">
-                      <select
-                        value={standalone.paymentMethodLabel}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          const card = /^credit\s*card$/i.test(v);
-                          setStandalone((s) => ({
-                            ...s,
-                            paymentMethodLabel: v,
-                            alreadyPaid: card ? false : s.alreadyPaid || true,
-                          }));
-                        }}
-                        className={fieldClass}
-                      >
-                        {MANUAL_PAYMENT_METHODS.map((m) => (
-                          <option key={m} value={m}>
-                            {m}
-                          </option>
-                        ))}
-                      </select>
-                      {!isCardCollect && (
-                        <label className="inline-flex items-center gap-2 text-sm text-gray-800">
+                      <div className="flex items-center gap-3 pt-1">
+                        <p className="text-[10.5px] font-bold tracking-[0.12em] uppercase text-[#94a3b8] shrink-0">
+                          Schedule &amp; vehicle
+                        </p>
+                        <span className="h-px flex-1 bg-[#ece7dc]" />
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className={labelClass}>Pick-up date &amp; time</label>
+                          <div className="relative reservation-datepicker">
+                            <DatePicker
+                              selected={pickupDateTime}
+                              onChange={(date: Date | null) => {
+                                if (!date) return;
+                                setPickupDateTime(date);
+                                setStandalone((s) => ({
+                                  ...s,
+                                  ...formatServiceFields(date),
+                                }));
+                              }}
+                              onChangeRaw={(e) => {
+                                const raw = (e?.target as HTMLInputElement | undefined)
+                                  ?.value;
+                                if (!raw?.trim()) {
+                                  setPickupDateTime(null);
+                                  setStandalone((s) => ({
+                                    ...s,
+                                    serviceDate: "",
+                                    serviceTime: "",
+                                  }));
+                                }
+                              }}
+                              customInput={
+                                <BillingDateTimeInput
+                                  className={fieldClass + " pr-9"}
+                                  onBlur={(e) => {
+                                    const parsed = parseLooseDateTime(e.target.value);
+                                    if (!parsed) return;
+                                    setPickupDateTime(parsed);
+                                    setStandalone((s) => ({
+                                      ...s,
+                                      ...formatServiceFields(parsed),
+                                    }));
+                                  }}
+                                />
+                              }
+                              showTimeSelect
+                              timeIntervals={15}
+                              timeCaption="Time"
+                              dateFormat={[
+                                "MMM d, yyyy  h:mm aa",
+                                "MMM d, yyyy h:mm aa",
+                                "MM/dd/yyyy h:mm aa",
+                                "dd/MM/yyyy h:mm aa",
+                                "yyyy-MM-dd h:mm aa",
+                                "yyyy-MM-dd HH:mm",
+                              ]}
+                              timeFormat="h:mm aa"
+                              minTime={new Date(new Date().setHours(0, 0, 0, 0))}
+                              maxTime={new Date(new Date().setHours(23, 45, 0, 0))}
+                              placeholderText="Type or select date & time"
+                              withPortal
+                            />
+                            <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none">
+                              <Clock
+                                className="w-3.5 h-3.5 text-[#94a3b8]"
+                                strokeWidth={1.75}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                        <div>
+                          <label className={labelClass}>Vehicle</label>
+                          <div className="relative">
+                            <Car className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94a3b8] pointer-events-none" />
+                            <select
+                              value={vehicleId || selectedFleetVehicle?.id || ""}
+                              onChange={(e) => {
+                                const id = e.target.value;
+                                const v = findFleetVehicle(fleetVehicles, id);
+                                setVehicleId(id);
+                                setFareManual(false);
+                                setStandalone((s) => ({
+                                  ...s,
+                                  vehicle: v?.name || v?.dropdownName || "",
+                                }));
+                              }}
+                              className={`${fieldClass} pl-10`}
+                            >
+                              <option value="">Select vehicle…</option>
+                              {!selectedFleetVehicle && standalone.vehicle ? (
+                                <option value="">
+                                  {standalone.vehicle} (from booking — pick fleet match)
+                                </option>
+                              ) : null}
+                              {fleetVehicles.map((v) => (
+                                <option key={v.id} value={v.id}>
+                                  {v.dropdownName || v.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                        {isHourly ? (
+                          <div>
+                            <label className={labelClass}>Hours</label>
+                            <select
+                              value={hourlyDuration}
+                              onChange={(e) => {
+                                setFareManual(false);
+                                setHourlyDuration(
+                                  Number(e.target.value) || APP_MIN_HOURLY_HOURS
+                                );
+                              }}
+                              className={fieldClass}
+                            >
+                              {APP_HOURLY_DURATIONS.map((h) => (
+                                <option key={h} value={h}>
+                                  {h} hour{h === 1 ? "" : "s"}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ) : null}
+                        <div>
+                          <label className={labelClass}>Passengers</label>
+                          <div className="flex items-center justify-between min-h-10 rounded-[10px] border border-[#e2e8f0] bg-white px-1.5">
+                            <button
+                              type="button"
+                              aria-label="Decrease passengers"
+                              onClick={() =>
+                                setStandalone((s) => ({
+                                  ...s,
+                                  passengers: String(
+                                    Math.max(1, (Number(s.passengers) || 1) - 1)
+                                  ),
+                                }))
+                              }
+                              className="size-8 rounded-[8px] bg-[#f1efe9] flex items-center justify-center text-[#0f172a] hover:bg-[#ece7dc]"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <div className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0f172a]">
+                              <Users className="w-3.5 h-3.5 text-[#94a3b8]" />
+                              {Math.max(1, Number(standalone.passengers) || 1)}
+                              <span className="font-medium text-[#64748b]">
+                                passenger
+                                {Math.max(1, Number(standalone.passengers) || 1) === 1
+                                  ? ""
+                                  : "s"}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label="Increase passengers"
+                              onClick={() =>
+                                setStandalone((s) => ({
+                                  ...s,
+                                  passengers: String(
+                                    Math.min(20, (Number(s.passengers) || 1) + 1)
+                                  ),
+                                }))
+                              }
+                              className="size-8 rounded-[8px] bg-[#f1efe9] flex items-center justify-center text-[#0f172a] hover:bg-[#ece7dc]"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <div>
+                          <label className={labelClass}>Flight number</label>
+                          <div className="relative">
+                            <Plane className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94a3b8] pointer-events-none" />
+                            <input
+                              value={standalone.flightNumber}
+                              onChange={(e) =>
+                                setStandalone((s) => ({
+                                  ...s,
+                                  flightNumber: e.target.value,
+                                }))
+                              }
+                              placeholder="e.g. AC123"
+                              className={`${fieldClass} pl-10`}
+                              autoComplete="off"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <p className="text-[10.5px] font-bold tracking-[0.12em] uppercase text-[#94a3b8] shrink-0">
+                          Route metrics
+                        </p>
+                        <span className="h-px flex-1 bg-[#ece7dc]" />
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className={labelClass}>
+                            Distance{" "}
+                            {routeBusy ? (
+                              <span className="font-normal text-[#b8893c]">
+                                · routing…
+                              </span>
+                            ) : null}
+                          </label>
                           <input
-                            type="checkbox"
-                            checked={standalone.alreadyPaid}
+                            value={standalone.distance}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setFareManual(false);
+                              setDistanceMeters(parseDistanceMeters(val));
+                              setStandalone((s) => ({ ...s, distance: val }));
+                            }}
+                            placeholder="Auto from route, or e.g. 24.5 km"
+                            className={fieldClass}
+                          />
+                        </div>
+                        <div>
+                          <label className={labelClass}>Duration</label>
+                          <input
+                            value={standalone.duration}
                             onChange={(e) =>
                               setStandalone((s) => ({
                                 ...s,
-                                alreadyPaid: e.target.checked,
+                                duration: e.target.value,
                               }))
                             }
-                            className="rounded border-gray-300"
+                            placeholder="Auto from route"
+                            className={fieldClass}
                           />
-                          Already paid
-                        </label>
-                      )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <p className="text-[10.5px] font-bold tracking-[0.12em] uppercase text-[#94a3b8] shrink-0">
+                          Notes
+                        </p>
+                        <span className="h-px flex-1 bg-[#ece7dc]" />
+                      </div>
+
+                      <div>
+                        <label className={labelClass}>Special details</label>
+                        <textarea
+                          value={standalone.specialRequirements}
+                          onChange={(e) =>
+                            setStandalone((s) => ({
+                              ...s,
+                              specialRequirements: e.target.value,
+                            }))
+                          }
+                          placeholder="Notes for driver / billing (optional)"
+                          rows={4}
+                          className={`${fieldClass} min-h-[7rem] resize-y`}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
 
                 {/* Summary / charges rail */}
-                <aside className="lg:sticky lg:top-20 space-y-3">
-                  <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
-                    <div className="px-3.5 sm:px-4 pt-3.5 pb-2 border-b border-gray-100">
-                      <p className={sectionEyebrow}>Fare</p>
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm sm:text-base font-semibold text-gray-900">
+                <aside className="xl:sticky xl:top-20">
+                  <div className={`${cardClass} p-4 space-y-3`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className={sectionEyebrow}>Fare</p>
+                        <h3 className="text-[15px] font-bold text-[#0f172a]">
                           Charges
                         </h3>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFareManual(false);
-                              const ok = applyReservationFare();
-                              setMessage(
-                                ok
-                                  ? "Fare recalculated from vehicle + route (same as reservation)."
-                                  : "Need vehicle + distance (or hourly hours) to calculate fare."
-                              );
-                            }}
-                            className="text-[11px] font-semibold text-[#8B6914] hover:underline"
-                          >
-                            Recalc
-                          </button>
-                          <button
-                            type="button"
-                            disabled={extraItems.length >= 15}
-                            onClick={() =>
-                              applyExtraItems([...extraItems, emptyManualLine()])
-                            }
-                            className="text-[11px] font-semibold text-[#8B6914] hover:underline disabled:opacity-40"
-                          >
-                            + Add item
-                          </button>
-                        </div>
+                        <p className="text-[12px] text-[#64748b] mt-0.5">
+                          Same pricing as Custom Reservation
+                          {fareManual ? " · manual edit on" : ""}
+                        </p>
                       </div>
-                      <p className="text-[11px] text-gray-500 mt-0.5">
-                        Same pricing as Custom Reservation · pick vehicle + route
-                        {fareManual ? " · manual edit on" : ""}
-                      </p>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFareManual(false);
+                            const ok = applyReservationFare();
+                            setMessage(
+                              ok
+                                ? "Fare recalculated from vehicle + route (same as reservation)."
+                                : "Need vehicle + distance (or hourly hours) to calculate fare."
+                            );
+                          }}
+                          className={`${goldLabelClass} hover:underline`}
+                        >
+                          Recalc
+                        </button>
+                        <button
+                          type="button"
+                          disabled={extraItems.length >= 15}
+                          onClick={() =>
+                            applyExtraItems([...extraItems, emptyManualLine()])
+                          }
+                          className={`${goldLabelClass} hover:underline disabled:opacity-40`}
+                        >
+                          + Add item
+                        </button>
+                      </div>
                     </div>
-                    <div className="p-3.5 sm:p-4 space-y-2.5">
+
+                    <div className="space-y-2.5">
                       {manualLines.map((line, idx) => (
                         <div key={idx} className="space-y-1.5">
                           <input
@@ -2755,147 +2591,179 @@ export default function AdminBillingPage() {
                           </div>
                         </div>
                       ))}
+                    </div>
 
-                      <div className="pt-1 border-t border-gray-100 space-y-1.5">
-                        <label className={labelClass}>Admin, Fuel &amp; Grat</label>
-                        <button
-                          type="button"
-                          onClick={() => setTipModalOpen(true)}
-                          className="w-full flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-[#f8fafc] px-3 py-3 text-left hover:border-[#C9A063]/50 transition-colors"
-                        >
-                          <div>
-                            <div className="text-[13px] font-semibold text-gray-900">
-                              Admin, Fuel &amp; Grat
-                            </div>
-                            <div className="text-[12px] text-gray-500">
-                              {gratuityPercent}%
-                              {manualGratNum > 0
-                                ? ` · $${manualGratNum.toFixed(2)}`
-                                : ""}
-                            </div>
+                    <button
+                      type="button"
+                      onClick={() => setTipModalOpen(true)}
+                      className="w-full flex items-center justify-between gap-3 rounded-[14px] border border-[#ece7dc] bg-[#f8f7f3] px-3.5 py-3 text-left hover:border-[#c59a4e]/50 transition-colors"
+                    >
+                      <div className="inline-flex items-center gap-2.5">
+                        <span className="size-9 rounded-[10px] bg-[#0f172a] text-[#d9b46c] inline-flex items-center justify-center">
+                          <Gift className="w-4 h-4" />
+                        </span>
+                        <div>
+                          <div className="text-[13px] font-semibold text-[#0f172a]">
+                            Admin, Fuel &amp; Grat
                           </div>
-                          <span className="text-gray-400 text-sm">›</span>
-                        </button>
-                      </div>
-
-                      <div className="rounded-lg bg-gray-50 border border-gray-100 divide-y divide-gray-100 text-sm">
-                        <div className="flex justify-between px-3 py-2 text-gray-600">
-                          <span>Subtotal</span>
-                          <span className="tabular-nums font-medium text-gray-900">
-                            ${manualSubtotal.toFixed(2)}
-                          </span>
-                        </div>
-                        {manualGratNum > 0 ? (
-                          <div className="flex justify-between px-3 py-2 text-gray-600">
-                            <span>Grat</span>
-                            <span className="tabular-nums font-medium text-gray-900">
-                              ${manualGratNum.toFixed(2)}
-                            </span>
+                          <div className="text-[12px] text-[#64748b]">
+                            {gratuityPercent}%
+                            {manualGratNum > 0
+                              ? ` · $${manualGratNum.toFixed(2)}`
+                              : ""}
                           </div>
-                        ) : null}
-                        {manualDiscount > 0 ? (
-                          <div className="flex justify-between px-3 py-2 text-gray-600">
-                            <span>
-                              Discount
-                              {manualDiscountPercent > 0
-                                ? ` (${manualDiscountPercent}%)`
-                                : ""}
-                            </span>
-                            <span className="tabular-nums font-medium text-rose-700">
-                              -${manualDiscount.toFixed(2)}
-                            </span>
-                          </div>
-                        ) : null}
-                        <div className="flex justify-between px-3 py-2 text-gray-600">
-                          <span>HST (13%)</span>
-                          <span className="tabular-nums font-medium text-gray-900">
-                            ${manualHst.toFixed(2)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between px-3 py-2.5 font-semibold text-gray-900">
-                          <span>Total</span>
-                          <span className="tabular-nums text-base text-[#8B6914]">
-                            ${manualTotal.toFixed(2)} CAD
-                          </span>
                         </div>
                       </div>
+                      <ChevronRight className="w-4 h-4 text-[#94a3b8]" />
+                    </button>
 
-                      <div className="hidden lg:block space-y-2 pt-1">
-                        <label className={labelClass}>Payment method</label>
-                        <select
-                          value={standalone.paymentMethodLabel}
-                          onChange={(e) => {
-                            const v = e.target.value;
-                            const card = /^credit\s*card$/i.test(v);
+                    <div>
+                      <label className={labelClass}>Discount (%)</label>
+                      <div className="relative">
+                        <Percent className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94a3b8] pointer-events-none" />
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="0.01"
+                          value={standalone.discountPercent}
+                          onChange={(e) =>
                             setStandalone((s) => ({
                               ...s,
-                              paymentMethodLabel: v,
-                              alreadyPaid: card ? false : s.alreadyPaid || true,
-                            }));
-                          }}
-                          className={fieldClass}
-                        >
-                          {MANUAL_PAYMENT_METHODS.map((m) => (
-                            <option key={m} value={m}>
-                              {m}
-                            </option>
-                          ))}
-                        </select>
-                        {!isCardCollect && (
-                          <label className="inline-flex items-center gap-2 text-sm text-gray-800">
-                            <input
-                              type="checkbox"
-                              checked={standalone.alreadyPaid}
-                              onChange={(e) =>
-                                setStandalone((s) => ({
-                                  ...s,
-                                  alreadyPaid: e.target.checked,
-                                }))
-                              }
-                              className="rounded border-gray-300"
-                            />
-                            Already paid
-                          </label>
-                        )}
+                              discountPercent: e.target.value,
+                            }))
+                          }
+                          placeholder="e.g. 10"
+                          className={`${fieldClass} pl-10`}
+                        />
                       </div>
+                      <p className="text-[11px] text-[#94a3b8] mt-1">
+                        {manualDiscount > 0
+                          ? `= -$${manualDiscount.toFixed(2)} CAD before HST`
+                          : "Percent of subtotal — subtracted before HST"}
+                      </p>
+                    </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          disabled={
-                            busyId === "save_draft" ||
-                            busyId === "issue_standalone" ||
-                            Boolean(pendingCard)
-                          }
-                          onClick={() => void saveDraft()}
-                          className="w-full min-h-11 rounded-lg text-sm font-semibold border border-gray-300 bg-white text-gray-900 hover:bg-gray-50 disabled:opacity-40"
-                        >
-                          {busyId === "save_draft"
-                            ? "Saving…"
-                            : editingDraftId
-                              ? "Update draft"
-                              : "Save as Draft"}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={
-                            busyId === "issue_standalone" ||
-                            busyId === "save_draft" ||
-                            Boolean(pendingCard)
-                          }
-                          onClick={() => void issueStandalone()}
-                          className="w-full min-h-11 rounded-lg text-sm font-semibold bg-gradient-to-b from-[#D4AF6E] to-[#C9A063] text-[#1a1a1a] shadow-sm disabled:opacity-40"
-                        >
-                          {busyId === "issue_standalone"
-                            ? "Creating…"
-                            : isCardCollect
-                              ? editingDraftId
-                                ? "Issue & collect"
-                                : "Create & collect payment"
-                              : "Issue invoice"}
-                        </button>
+                    <div className="rounded-[16px] bg-[#0f172a] text-white p-4 space-y-2.5">
+                      <div className="flex justify-between text-[13px] text-white/70">
+                        <span>Subtotal</span>
+                        <span className="tabular-nums font-medium text-white">
+                          ${manualSubtotal.toFixed(2)}
+                        </span>
                       </div>
-                      <p className="text-[11px] text-gray-500 text-center leading-snug">
+                      {manualGratNum > 0 ? (
+                        <div className="flex justify-between text-[13px] text-white/70">
+                          <span>Grat</span>
+                          <span className="tabular-nums font-medium text-white">
+                            ${manualGratNum.toFixed(2)}
+                          </span>
+                        </div>
+                      ) : null}
+                      {manualDiscount > 0 ? (
+                        <div className="flex justify-between text-[13px] text-white/70">
+                          <span>
+                            Discount
+                            {manualDiscountPercent > 0
+                              ? ` (${manualDiscountPercent}%)`
+                              : ""}
+                          </span>
+                          <span className="tabular-nums font-medium text-[#fca5a5]">
+                            -${manualDiscount.toFixed(2)}
+                          </span>
+                        </div>
+                      ) : null}
+                      <div className="flex justify-between text-[13px] text-white/70">
+                        <span>HST (13%)</span>
+                        <span className="tabular-nums font-medium text-white">
+                          ${manualHst.toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="border-t border-white/15 pt-2.5 flex justify-between items-baseline">
+                        <span className="text-[13px] font-semibold text-[#d9b46c]">
+                          Total Due
+                        </span>
+                        <span className="tabular-nums text-[20px] font-bold text-[#d9b46c]">
+                          ${manualTotal.toFixed(2)}{" "}
+                          <span className="text-[12px] font-semibold">CAD</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className={labelClass}>Payment method</label>
+                      <select
+                        value={standalone.paymentMethodLabel}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          const card = /^credit\s*card$/i.test(v);
+                          setStandalone((s) => ({
+                            ...s,
+                            paymentMethodLabel: v,
+                            alreadyPaid: card ? false : s.alreadyPaid || true,
+                          }));
+                        }}
+                        className={fieldClass}
+                      >
+                        {MANUAL_PAYMENT_METHODS.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                      {!isCardCollect && (
+                        <label className="inline-flex items-center gap-2 text-sm text-[#0f172a]">
+                          <input
+                            type="checkbox"
+                            checked={standalone.alreadyPaid}
+                            onChange={(e) =>
+                              setStandalone((s) => ({
+                                ...s,
+                                alreadyPaid: e.target.checked,
+                              }))
+                            }
+                            className="rounded border-[#cbd5e1]"
+                          />
+                          Already paid
+                        </label>
+                      )}
+                    </div>
+
+                    <div className="space-y-2.5 pt-1">
+                      <button
+                        type="button"
+                        disabled={
+                          busyId === "issue_standalone" ||
+                          busyId === "save_draft" ||
+                          Boolean(pendingCard)
+                        }
+                        onClick={() => void issueStandalone()}
+                        className={`${goldBtnClass} w-full`}
+                      >
+                        {busyId === "issue_standalone"
+                          ? "Creating…"
+                          : isCardCollect
+                            ? editingDraftId
+                              ? "Issue & collect"
+                              : "Create & collect payment"
+                            : "Create invoice"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={
+                          busyId === "save_draft" ||
+                          busyId === "issue_standalone" ||
+                          Boolean(pendingCard)
+                        }
+                        onClick={() => void saveDraft()}
+                        className={`${secondaryBtnClass} w-full`}
+                      >
+                        {busyId === "save_draft"
+                          ? "Saving…"
+                          : editingDraftId
+                            ? "Update draft"
+                            : "Save as Draft"}
+                      </button>
+                      <p className="text-[11px] text-[#64748b] text-center leading-snug">
                         {isCardCollect
                           ? "Draft = no email. Collect = email only after Stripe succeeds."
                           : "Draft = no email. Issue sends invoice email (if already paid)."}
@@ -2903,8 +2771,6 @@ export default function AdminBillingPage() {
                     </div>
                   </div>
                 </aside>
-              </div>
-            </div>
           </div>
         </section>
 
@@ -3364,6 +3230,7 @@ export default function AdminBillingPage() {
             </table>
           </div>
         </section>
+      </div>
       </div>
 
       {tipModalOpen ? (
