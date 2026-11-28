@@ -11,6 +11,7 @@ import {
   formatInvoicePhone,
   formatIssueDateShort,
   gratFuelLabel,
+  invoiceGuestDisplay,
   invoiceLogoUrl,
   displayServiceTypeLabel,
   isMeaningfulTripDetail,
@@ -80,6 +81,7 @@ export function buildInvoiceEmailHtml(input: InvoiceEmailInput): string {
     : paid
       ? `Paid ${issued}`
       : `Due ${issued}`;
+  const guest = invoiceGuestDisplay(snapshot);
 
   // Display order: Subtotal → Grat → Discount → HST → Total
   const totalsRows = [
@@ -145,15 +147,7 @@ export function buildInvoiceEmailHtml(input: InvoiceEmailInput): string {
       value: displayServiceTypeLabel(trip.serviceType),
     });
   }
-  if (isMeaningfulTripDetail(trip?.pickupName)) {
-    tripRows.push({ label: "Pickup name", value: String(trip.pickupName).trim() });
-  }
-  if (isMeaningfulTripDetail(trip?.pickupPhone)) {
-    tripRows.push({
-      label: "Pickup phone",
-      value: String(trip.pickupPhone).trim(),
-    });
-  }
+  // Pickup name/phone appear in Customer block (not duplicated here).
   if (isMeaningfulTripDetail(trip?.waitingTime)) {
     tripRows.push({
       label: "Waiting time",
@@ -308,7 +302,12 @@ export function buildInvoiceEmailHtml(input: InvoiceEmailInput): string {
               <tr>
                 <td style="vertical-align:top;width:33%;padding-right:12px;">
                   <p style="margin:0 0 6px 0;color:${MUTED};font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">Customer</p>
-                  <p style="margin:0;color:${TEXT};font-size:14px;font-weight:600;line-height:1.4;">${e(snapshot.customer.name || "Guest")}</p>
+                  <p style="margin:0;color:${TEXT};font-size:14px;font-weight:600;line-height:1.4;">${e(guest.name)}</p>
+                  ${
+                    guest.phone
+                      ? `<p style="margin:4px 0 0 0;color:${MUTED};font-size:12px;line-height:1.4;">${e(formatInvoicePhone(guest.phone))}</p>`
+                      : ""
+                  }
                   <p style="margin:4px 0 0 0;color:${MUTED};font-size:12px;line-height:1.4;">
                     <a href="mailto:${e(snapshot.customer.email)}" style="color:${MUTED};text-decoration:none;">${e(snapshot.customer.email)}</a>
                   </p>

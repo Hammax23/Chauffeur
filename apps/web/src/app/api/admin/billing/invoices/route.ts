@@ -183,10 +183,15 @@ export async function GET(req: NextRequest) {
       const isDraft = String(i.status || "").toUpperCase() === "DRAFT";
       let paid = false;
       let paymentHeld = !isDraft && i.emailStatus === "SKIPPED";
+      let pickupName = "";
+      let pickupPhone = "";
+      let customerPhone = "";
       try {
         const snap = JSON.parse(i.snapshotJson) as {
           paymentStatus?: string;
           paymentMethodLabel?: string;
+          customer?: { phone?: string };
+          trip?: { pickupName?: string; pickupPhone?: string };
         };
         const ps = String(snap.paymentStatus || "").toUpperCase();
         paid = ps === "PAID" || ps.includes("PAID");
@@ -199,6 +204,9 @@ export async function GET(req: NextRequest) {
           !paid &&
           (i.emailStatus === "SKIPPED" ||
             ((src === "MANUAL" || src === "RESERVATION") && card));
+        pickupName = String(snap.trip?.pickupName || "").trim();
+        pickupPhone = String(snap.trip?.pickupPhone || "").trim();
+        customerPhone = String(snap.customer?.phone || "").trim();
       } catch {
         /* keep defaults */
       }
@@ -208,6 +216,9 @@ export async function GET(req: NextRequest) {
         paid,
         paymentHeld,
         isDraft,
+        pickupName: pickupName || null,
+        pickupPhone: pickupPhone || null,
+        customerPhone: customerPhone || null,
         createdAt: i.createdAt.toISOString(),
         emailedAt: i.emailedAt?.toISOString() || null,
       };

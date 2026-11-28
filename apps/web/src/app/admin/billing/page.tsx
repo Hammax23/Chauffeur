@@ -353,6 +353,9 @@ type InvoiceRow = {
   reservationId?: string | null;
   customerName: string;
   customerEmail: string;
+  customerPhone?: string | null;
+  pickupName?: string | null;
+  pickupPhone?: string | null;
   total: number;
   currency: string;
   emailStatus: string;
@@ -2987,7 +2990,10 @@ export default function AdminBillingPage() {
                         })()}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="text-gray-900 font-medium truncate" title={inv.customerName}>
+                        <div
+                          className="text-gray-900 font-medium truncate"
+                          title={inv.customerName}
+                        >
                           {inv.customerName}
                         </div>
                         <div
@@ -2996,6 +3002,39 @@ export default function AdminBillingPage() {
                         >
                           {inv.customerEmail}
                         </div>
+                        {(() => {
+                          const pickup = String(inv.pickupName || "").trim();
+                          const phone = String(
+                            inv.pickupPhone || inv.customerPhone || ""
+                          ).trim();
+                          if (!pickup && !phone) return null;
+                          return (
+                            <div className="mt-1.5 pt-1.5 border-t border-gray-100 space-y-0.5">
+                              {pickup ? (
+                                <div
+                                  className="text-[11px] text-gray-700 truncate"
+                                  title={pickup}
+                                >
+                                  <span className="text-gray-400 font-medium">
+                                    Pickup
+                                  </span>{" "}
+                                  <span className="font-medium">{pickup}</span>
+                                </div>
+                              ) : null}
+                              {phone ? (
+                                <div
+                                  className="text-[11px] text-gray-600 truncate tabular-nums"
+                                  title={phone}
+                                >
+                                  <span className="text-gray-400 font-medium">
+                                    Phone
+                                  </span>{" "}
+                                  {phone}
+                                </div>
+                              ) : null}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="px-4 py-3 tabular-nums font-semibold text-gray-900">
                         ${Number(inv.total).toFixed(2)}

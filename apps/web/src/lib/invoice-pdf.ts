@@ -11,6 +11,7 @@ import {
   formatInvoicePhone,
   formatIssueDateLong,
   gratFuelLabel,
+  invoiceGuestDisplay,
   invoiceLogoUrl,
   displayServiceTypeLabel,
   isMeaningfulTripDetail,
@@ -223,8 +224,9 @@ export async function buildInvoicePdfBuffer(opts: {
     doc.text("PAYMENT", leftX + colW * 2, y, { width: colW, align: "right" });
     y += 12;
 
+    const guest = invoiceGuestDisplay(snapshot);
     doc.fillColor(slate).font("Helvetica-Bold").fontSize(10);
-    doc.text(snapshot.customer.name || "Guest", leftX, y, { width: colW - 8 });
+    doc.text(guest.name, leftX, y, { width: colW - 8 });
     doc
       .font("Helvetica")
       .fontSize(9)
@@ -245,12 +247,12 @@ export async function buildInvoicePdfBuffer(opts: {
       align: "right",
     });
     y += 12;
-    if (snapshot.customer.phone) {
+    if (guest.phone) {
       doc
         .fillColor(muted)
         .font("Helvetica")
         .fontSize(8)
-        .text(formatInvoicePhone(snapshot.customer.phone), leftX, y, {
+        .text(formatInvoicePhone(guest.phone), leftX, y, {
           width: colW - 8,
         });
       y += 10;
@@ -278,18 +280,7 @@ export async function buildInvoicePdfBuffer(opts: {
         value: displayServiceTypeLabel(trip.serviceType),
       });
     }
-    if (isMeaningfulTripDetail(trip?.pickupName)) {
-      tripRows.push({
-        label: "Pickup name",
-        value: String(trip.pickupName).trim(),
-      });
-    }
-    if (isMeaningfulTripDetail(trip?.pickupPhone)) {
-      tripRows.push({
-        label: "Pickup phone",
-        value: String(trip.pickupPhone).trim(),
-      });
-    }
+    // Pickup name/phone appear in Customer block (not duplicated here).
     if (isMeaningfulTripDetail(trip?.waitingTime)) {
       tripRows.push({
         label: "Waiting time",

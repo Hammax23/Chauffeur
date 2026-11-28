@@ -133,7 +133,8 @@ export function tripItemDescription(snapshot: InvoiceFareSnapshot): string {
   parts.push(formatServiceLongDate(t.serviceDate, t.serviceTime));
   if (t.vehicle) parts.push(t.vehicle);
   if (t.serviceType) parts.push(displayServiceTypeLabel(t.serviceType));
-  if (snapshot.customer.name) parts.push(snapshot.customer.name);
+  const guest = invoiceGuestDisplay(snapshot);
+  if (guest.name) parts.push(guest.name);
   if (t.pickupLocation) parts.push(`P/U: ${t.pickupLocation}`);
   if (t.stops?.length) parts.push(`Stops: ${t.stops.join("; ")}`);
   if (t.dropoffLocation) parts.push(`D/O: ${t.dropoffLocation}`);
@@ -248,6 +249,26 @@ export function buildInvoiceDisplayLines(
   }
 
   return lines;
+}
+
+/**
+ * Guest shown on invoice Customer block.
+ * When Pickup name / phone are filled (assistant booked someone else),
+ * those replace Full name / Phone in email + PDF.
+ */
+export function invoiceGuestDisplay(snapshot: InvoiceFareSnapshot): {
+  name: string;
+  phone: string;
+} {
+  const pickupName = String(snapshot.trip?.pickupName || "").trim();
+  const pickupPhone = String(snapshot.trip?.pickupPhone || "").trim();
+  const name = isMeaningfulTripDetail(pickupName)
+    ? pickupName
+    : String(snapshot.customer?.name || "").trim() || "Guest";
+  const phone = isMeaningfulTripDetail(pickupPhone)
+    ? pickupPhone
+    : String(snapshot.customer?.phone || "").trim();
+  return { name, phone };
 }
 
 /**
