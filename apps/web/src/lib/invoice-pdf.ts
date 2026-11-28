@@ -37,7 +37,13 @@ async function loadLogoBuffer(): Promise<Buffer | null> {
   }
 }
 
-/** Build a Canada-style tax invoice PDF from an immutable snapshot. */
+function clipText(raw: string, max: number): string {
+  const t = String(raw || "").replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  return `${t.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
+}
+
+/** Build a Canada-style tax invoice PDF from an immutable snapshot — single LETTER page. */
 export async function buildInvoicePdfBuffer(opts: {
   invoiceNumber: string;
   snapshot: InvoiceFareSnapshot;
@@ -59,7 +65,13 @@ export async function buildInvoicePdfBuffer(opts: {
   const logo = await loadLogoBuffer();
 
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: "LETTER", margin: 48 });
+    // Compact margins so content stays on one LETTER page.
+    const margin = 36;
+    const doc = new PDFDocument({
+      size: "LETTER",
+      margin,
+      autoFirstPage: true,
+    });
     const chunks: Buffer[] = [];
     doc.on("data", (c) => chunks.push(Buffer.from(c)));
     doc.on("end", () => resolve(Buffer.concat(chunks)));
@@ -72,14 +84,15 @@ export async function buildInvoicePdfBuffer(opts: {
     const brand = displayBrandName(c.legalName);
     const phone = formatInvoicePhone(c.phone);
     const issued = formatIssueDateLong(snapshot.issuedAt);
-    const leftX = 48;
-    const rightEdge = 564;
+    const leftX = margin;
+    const rightEdge = doc.page.width - margin;
     const pageWidth = rightEdge - leftX;
+    const pageBottom = doc.page.height - margin;
 
-    // —— Header: wide wordmark logo (823×322) — never force a square ——
-    const headerTop = 48;
-    const logoW = 138;
-    const logoH = Math.round(logoW * (322 / 823)); // ~54, preserve aspect
+    // —— Header ——
+    const headerTop = margin;
+    const logoW = 110;
+    const logoH = Math.round(logoW * (322 / 823));
     if (logo) {
       try {
         doc.image(logo, leftX, headerTop, { width: logoW });
@@ -88,32 +101,32 @@ export async function buildInvoicePdfBuffer(opts: {
       }
     }
 
-    const textLeft = logo ? leftX + logoW + 14 : leftX;
-    const metaTop = headerTop + 4;
+    const textLeft = logo ? leftX + logoW + 10 : leftX;
+    const metaTop = headerTop + 2;
     doc
       .fillColor(slate)
       .font("Helvetica-Bold")
-      .fontSize(13)
-      .text(brand, textLeft, metaTop, { width: 220 });
+      .fontSize(11)
+      .text(brand, textLeft, metaTop, { width: 200 });
     doc
       .fillColor(muted)
       .font("Helvetica")
-      .fontSize(9)
-      .text(phone, textLeft, metaTop + 18, { width: 220 });
+      .fontSize(8)
+      .text(phone, textLeft, metaTop + 14, { width: 200 });
     if (c.hstNumber) {
-      doc.text(`GST/HST: ${c.hstNumber}`, textLeft, metaTop + 31, { width: 220 });
+      doc.text(`GST/HST: ${c.hstNumber}`, textLeft, metaTop + 25, { width: 200 });
     } else {
       doc
         .fillColor("#a00")
-        .text("GST/HST: (set BILLING_HST_NUMBER)", textLeft, metaTop + 31, {
-          width: 220,
+        .text("GST/HST: (set BILLING_HST_NUMBER)", textLeft, metaTop + 25, {
+          width: 200,
         });
     }
 
     doc
       .fillColor(slate)
       .font("Helvetica-Bold")
-      .fontSize(11)
+      .fontSize(10)
       .text(`${isCredit ? "Credit" : "Invoice"} #${invoiceNumber}`, leftX, metaTop, {
         width: pageWidth,
         align: "right",
@@ -121,34 +134,32 @@ export async function buildInvoicePdfBuffer(opts: {
     doc
       .fillColor(muted)
       .font("Helvetica")
-      .fontSize(9)
-      .text(`Issue date: ${issued}`, leftX, metaTop + 16, {
+      .fontSize(8)
+      .text(`Issue date: ${issued}`, leftX, metaTop + 13, {
         width: pageWidth,
         align: "right",
       });
 
-    // Gold rule — clear of logo height
-    const ruleY = headerTop + Math.max(logoH, 48) + 14;
+    const ruleY = headerTop + Math.max(logoH, 38) + 8;
     doc
       .moveTo(leftX, ruleY)
       .lineTo(rightEdge, ruleY)
-      .lineWidth(2.5)
+      .lineWidth(2)
       .strokeColor(gold)
       .stroke();
 
-    // Title + thank-you
-    let y = ruleY + 18;
+    let y = ruleY + 10;
     doc
       .fillColor(slate)
       .font("Helvetica-Bold")
-      .fontSize(22)
+      .fontSize(16)
       .text(`${title} ${invoiceNumber}`, leftX, y, { width: pageWidth });
-    y = doc.y + 8;
+    y = doc.y + 4;
 
     doc
       .fillColor("#1a1a1a")
       .font("Helvetica")
-      .fontSize(10)
+      .fontSize(9)
       .text(
         isCredit
           ? `${brand} — credit note for your records.`
@@ -157,58 +168,51 @@ export async function buildInvoicePdfBuffer(opts: {
         y,
         { width: pageWidth }
       );
-    y = doc.y + 10;
+    y = doc.y + 5;
 
     if (!isCredit) {
-      const bullets = [
-        "Quick pick up from Toronto Pearson Airport. All we need is date, time & your flight #",
-        "VIP Meet & Greet Services available inside Toronto Pearson Airport. Please ask us for more info.",
-        "Your safety and privacy is our top priority!",
-      ];
-      doc.font("Helvetica").fontSize(9).fillColor("#1a1a1a");
-      for (const b of bullets) {
-        doc.text(`★  ${b}`, leftX, y, { width: pageWidth });
-        y = doc.y + 3;
-      }
-      y += 6;
+      doc.font("Helvetica").fontSize(8).fillColor("#1a1a1a");
+      doc.text(`★  Your safety and privacy is our top priority!`, leftX, y, {
+        width: pageWidth,
+      });
+      y = doc.y + 3;
       doc
         .fillColor(muted)
-        .fontSize(8)
+        .fontSize(7)
         .text(
-          "Complimentary bottled water, gum, phone chargers, and Wi-Fi are provided in our vehicles for your comfort.",
+          "Enjoy complimentary bottled water, gum and phone chargers, onboard Wi-Fi to check emails or browse internet on the way. Ask your chauffeur for details.",
           leftX,
           y,
           { width: pageWidth }
         );
-      y = doc.y + 4;
+      y = doc.y + 2;
       doc.text(
         `Terms: SARJ Worldwide is not liable for delays due to weather, road conditions, or events beyond our control. Cancellation: see ${siteBaseUrl()}/privacy-policy#cancellation. Booking ${snapshot.bookingId}.`,
         leftX,
         y,
         { width: pageWidth }
       );
-      y = doc.y + 12;
+      y = doc.y + 6;
     } else {
       doc
         .fillColor(muted)
-        .fontSize(8)
+        .fontSize(7)
         .text(
           `This credit note adjusts a previously issued SARJ tax invoice. Booking ${snapshot.bookingId}.`,
           leftX,
           y,
           { width: pageWidth }
         );
-      y = doc.y + 12;
+      y = doc.y + 6;
     }
 
-    // Divider
     doc
       .moveTo(leftX, y)
       .lineTo(rightEdge, y)
-      .lineWidth(0.8)
+      .lineWidth(0.6)
       .strokeColor("#e5e7eb")
       .stroke();
-    y += 14;
+    y += 8;
 
     // Customer | Invoice details | Payment
     const colW = pageWidth / 3;
@@ -218,60 +222,62 @@ export async function buildInvoicePdfBuffer(opts: {
         ? `Paid ${issued}`
         : `Due ${issued}`;
 
-    doc.fillColor(muted).font("Helvetica-Bold").fontSize(8);
-    doc.text("CUSTOMER", leftX, y, { width: colW - 8 });
-    doc.text("INVOICE DETAILS", leftX + colW, y, { width: colW - 8 });
+    doc.fillColor(muted).font("Helvetica-Bold").fontSize(7);
+    doc.text("CUSTOMER", leftX, y, { width: colW - 6 });
+    doc.text("INVOICE DETAILS", leftX + colW, y, { width: colW - 6 });
     doc.text("PAYMENT", leftX + colW * 2, y, { width: colW, align: "right" });
-    y += 12;
+    y += 9;
 
     const guest = invoiceGuestDisplay(snapshot);
-    doc.fillColor(slate).font("Helvetica-Bold").fontSize(10);
-    doc.text(guest.name, leftX, y, { width: colW - 8 });
+    doc.fillColor(slate).font("Helvetica-Bold").fontSize(9);
+    doc.text(clipText(guest.name, 42), leftX, y, { width: colW - 6 });
     doc
       .font("Helvetica")
-      .fontSize(9)
+      .fontSize(8)
       .fillColor("#1a1a1a")
-      .text(`PDF created ${issued}`, leftX + colW, y, { width: colW - 8 });
+      .text(`PDF created ${issued}`, leftX + colW, y, { width: colW - 6 });
     doc.text(paymentHeadline, leftX + colW * 2, y, { width: colW, align: "right" });
-    y += 13;
+    y += 10;
 
-    doc.fillColor(muted).font("Helvetica").fontSize(8);
-    doc.text(snapshot.customer.email || "", leftX, y, { width: colW - 8 });
+    doc.fillColor(muted).font("Helvetica").fontSize(7);
+    doc.text(clipText(snapshot.customer.email || "", 48), leftX, y, {
+      width: colW - 6,
+    });
     doc
       .fillColor(slate)
       .font("Helvetica-Bold")
-      .fontSize(10)
-      .text(moneyCadSigned(snapshot.total), leftX + colW, y, { width: colW - 8 });
+      .fontSize(9)
+      .text(moneyCadSigned(snapshot.total), leftX + colW, y, { width: colW - 6 });
     doc.text(moneyCadSigned(snapshot.total), leftX + colW * 2, y, {
       width: colW,
       align: "right",
     });
-    y += 12;
+    y += 9;
     if (guest.phone) {
       doc
         .fillColor(muted)
         .font("Helvetica")
-        .fontSize(8)
-        .text(formatInvoicePhone(guest.phone), leftX, y, {
-          width: colW - 8,
-        });
-      y += 10;
+        .fontSize(7)
+        .text(formatInvoicePhone(guest.phone), leftX, y, { width: colW - 6 });
+      y += 8;
     }
     if (snapshot.paymentMethodLabel || snapshot.paymentStatus) {
       doc
         .fillColor(muted)
         .font("Helvetica")
-        .fontSize(8)
-        .text(snapshot.paymentMethodLabel || snapshot.paymentStatus, leftX + colW * 2, y, {
-          width: colW,
-          align: "right",
-        });
-      y += 10;
+        .fontSize(7)
+        .text(
+          clipText(snapshot.paymentMethodLabel || snapshot.paymentStatus || "", 36),
+          leftX + colW * 2,
+          y - (guest.phone ? 8 : 0),
+          { width: colW, align: "right" }
+        );
+      if (!guest.phone) y += 8;
     }
 
-    y += 6;
+    y += 4;
 
-    // Optional trip / service block (reservation invoices + filled manual fields)
+    // Trip / service — compact rows, never paginate
     const trip = snapshot.trip;
     const tripRows: { label: string; value: string }[] = [];
     if (trip?.serviceType) {
@@ -280,10 +286,9 @@ export async function buildInvoicePdfBuffer(opts: {
         value: displayServiceTypeLabel(trip.serviceType),
       });
     }
-    // Pickup name/phone appear in Customer block (not duplicated here).
     if (isMeaningfulTripDetail(trip?.waitingTime)) {
       tripRows.push({
-        label: "Waiting time",
+        label: "Waiting",
         value: String(trip.waitingTime).trim(),
       });
     }
@@ -294,8 +299,12 @@ export async function buildInvoicePdfBuffer(opts: {
         value: [trip.serviceDate, trip.serviceTime].filter(Boolean).join(" · "),
       });
     }
-    if (trip?.pickupLocation) tripRows.push({ label: "Pickup", value: trip.pickupLocation });
-    if (trip?.dropoffLocation) tripRows.push({ label: "Drop-off", value: trip.dropoffLocation });
+    if (trip?.pickupLocation) {
+      tripRows.push({ label: "Pickup", value: trip.pickupLocation });
+    }
+    if (trip?.dropoffLocation) {
+      tripRows.push({ label: "Drop-off", value: trip.dropoffLocation });
+    }
     if (trip?.stops?.length) {
       tripRows.push({ label: "Stops", value: trip.stops.join(" → ") });
     }
@@ -320,14 +329,14 @@ export async function buildInvoicePdfBuffer(opts: {
         .map((v) => String(v || "").trim())
         .filter((v) => isMeaningfulTripDetail(v))
         .join(" · ");
-      if (flight) tripRows.push({ label: "Flight number", value: flight });
+      if (flight) tripRows.push({ label: "Flight", value: flight });
     }
     if (isMeaningfulTripDetail(trip?.flightNote)) {
       tripRows.push({ label: "Flight note", value: String(trip.flightNote).trim() });
     }
     if (isMeaningfulTripDetail(trip?.specialRequirements)) {
       tripRows.push({
-        label: "Special Details",
+        label: "Special",
         value: String(trip.specialRequirements).trim(),
       });
     }
@@ -336,105 +345,108 @@ export async function buildInvoicePdfBuffer(opts: {
       doc
         .moveTo(leftX, y)
         .lineTo(rightEdge, y)
-        .lineWidth(0.8)
+        .lineWidth(0.6)
         .strokeColor("#e5e7eb")
         .stroke();
-      y += 10;
-      doc.fillColor(muted).font("Helvetica-Bold").fontSize(8).text("TRIP / SERVICE", leftX, y);
-      y += 12;
-      doc.font("Helvetica").fontSize(9);
+      y += 6;
+      doc.fillColor(muted).font("Helvetica-Bold").fontSize(7).text("TRIP / SERVICE", leftX, y);
+      y += 9;
+      doc.font("Helvetica").fontSize(8);
       for (const row of tripRows) {
         const rowTop = y;
-        doc.fillColor(muted).text(`${row.label}:`, leftX, rowTop, { width: 88 });
-        doc.fillColor(slate).text(row.value, leftX + 90, rowTop, { width: pageWidth - 90 });
-        y = Math.max(doc.y, rowTop + 12) + 2;
-        if (y > 700) {
-          doc.addPage();
-          y = 48;
-        }
+        const value = clipText(row.value, 95);
+        doc.fillColor(muted).text(`${row.label}:`, leftX, rowTop, {
+          width: 72,
+          lineBreak: false,
+        });
+        doc.fillColor(slate).text(value, leftX + 74, rowTop, {
+          width: pageWidth - 74,
+          lineBreak: false,
+        });
+        y = rowTop + 11;
       }
-      y += 4;
+      y += 2;
     }
 
     doc
       .moveTo(leftX, y)
       .lineTo(rightEdge, y)
-      .lineWidth(0.8)
+      .lineWidth(0.6)
       .strokeColor("#e5e7eb")
       .stroke();
-    y += 10;
+    y += 6;
 
-    // Items table header
-    const qtyX = 380;
+    // Items table
+    const qtyX = 390;
     const priceX = 430;
     const amtX = 500;
     doc
-      .moveTo(leftX, y + 14)
-      .lineTo(rightEdge, y + 14)
-      .lineWidth(1.2)
+      .moveTo(leftX, y + 11)
+      .lineTo(rightEdge, y + 11)
+      .lineWidth(1)
       .strokeColor(slate)
       .stroke();
 
-    doc.fillColor(muted).font("Helvetica-Bold").fontSize(8);
+    doc.fillColor(muted).font("Helvetica-Bold").fontSize(7);
     doc.text("ITEMS", leftX, y);
-    doc.text("QTY", qtyX, y, { width: 40, align: "center" });
-    doc.text("PRICE", priceX, y, { width: 60, align: "right" });
-    doc.text("AMOUNT", amtX, y, { width: 64, align: "right" });
-    y += 20;
+    doc.text("QTY", qtyX, y, { width: 36, align: "center" });
+    doc.text("PRICE", priceX, y, { width: 56, align: "right" });
+    doc.text("AMOUNT", amtX, y, { width: 58, align: "right" });
+    y += 14;
 
     const displayLines = buildInvoiceDisplayLines(snapshot);
-    doc.font("Helvetica").fontSize(9).fillColor("#1a1a1a");
+    const itemBudget = Math.max(3, displayLines.length);
+    // Keep room for totals (~90) + footer (~40)
+    const maxItemBottom = pageBottom - 130;
+    const perItem = Math.min(
+      16,
+      Math.max(11, Math.floor((maxItemBottom - y) / Math.max(itemBudget, 1)))
+    );
+
+    doc.font("Helvetica").fontSize(8).fillColor("#1a1a1a");
     for (const line of displayLines) {
-      if (y > 700) {
-        doc.addPage();
-        y = 48;
-      }
-      const descHeight = doc.heightOfString(line.description, { width: 320 });
-      doc.text(line.description, leftX, y, { width: 320 });
-      doc.text(String(line.quantity), qtyX, y, { width: 40, align: "center" });
+      if (y > maxItemBottom) break;
+      const desc = clipText(line.description, 78);
+      doc.text(desc, leftX, y, { width: 330, lineBreak: false });
+      doc.text(String(line.quantity), qtyX, y, { width: 36, align: "center" });
       doc.text(moneyCad(Math.abs(line.unitPrice)), priceX, y, {
-        width: 60,
+        width: 56,
         align: "right",
       });
       doc.font("Helvetica-Bold").text(moneyCadSigned(line.amount), amtX, y, {
-        width: 64,
+        width: 58,
         align: "right",
       });
       doc.font("Helvetica");
-      y += Math.max(descHeight, 12) + 10;
+      y += perItem;
       doc
-        .moveTo(leftX, y - 4)
-        .lineTo(rightEdge, y - 4)
-        .lineWidth(0.5)
+        .moveTo(leftX, y - 3)
+        .lineTo(rightEdge, y - 3)
+        .lineWidth(0.4)
         .strokeColor("#e5e7eb")
         .stroke();
     }
 
     // Totals
-    y += 8;
-    if (y > 680) {
-      doc.addPage();
-      y = 48;
-    }
-    const totalsX = 340;
-    const totalsLabelW = 130;
+    y += 4;
+    const totalsX = 350;
+    const totalsLabelW = 120;
     const totalsValX = 480;
 
     const addTotalRow = (label: string, value: string, bold = false) => {
       doc
         .font(bold ? "Helvetica-Bold" : "Helvetica")
-        .fontSize(bold ? 12 : 9)
+        .fontSize(bold ? 11 : 8)
         .fillColor(bold ? slate : muted)
-        .text(label, totalsX, y, { width: totalsLabelW });
+        .text(label, totalsX, y, { width: totalsLabelW, lineBreak: false });
       doc
         .fillColor(slate)
         .font(bold ? "Helvetica-Bold" : "Helvetica")
-        .fontSize(bold ? 14 : 9)
-        .text(value, totalsValX, y, { width: 84, align: "right" });
-      y += bold ? 20 : 14;
+        .fontSize(bold ? 12 : 8)
+        .text(value, totalsValX, y, { width: 78, align: "right", lineBreak: false });
+      y += bold ? 15 : 11;
     };
 
-    // Display order: Subtotal → Grat → Discount → HST → Total
     addTotalRow("Subtotal", moneyCadSigned(snapshot.subtotal));
     if (snapshot.gratuity > 0) {
       addTotalRow(gratFuelLabel(snapshot), moneyCad(snapshot.gratuity));
@@ -452,41 +464,38 @@ export async function buildInvoicePdfBuffer(opts: {
     doc
       .moveTo(totalsX, y)
       .lineTo(rightEdge, y)
-      .lineWidth(0.8)
+      .lineWidth(0.6)
       .strokeColor("#e5e7eb")
       .stroke();
-    y += 8;
+    y += 5;
 
     const totalLabel = isCredit ? "Credit total" : paid ? "Total paid" : "Total Due";
     addTotalRow(totalLabel, moneyCadSigned(snapshot.total), true);
 
     if (isCredit && snapshot.creditOfInvoiceNumber) {
-      y += 6;
+      y += 2;
       doc
         .font("Helvetica")
-        .fontSize(8)
+        .fontSize(7)
         .fillColor(muted)
-        .text(`Credit against invoice ${snapshot.creditOfInvoiceNumber}`, leftX, y);
-      y += 14;
+        .text(`Credit against invoice ${snapshot.creditOfInvoiceNumber}`, leftX, y, {
+          lineBreak: false,
+        });
+      y += 10;
     }
 
-    // Footer — sit directly under totals (never force to y=720; that spills a blank page 2).
-    const footerBlock = 58;
-    const pageBottom = doc.page.height - 36;
-    y += 22;
-    if (y + footerBlock > pageBottom) {
-      y = Math.max(y - 8, pageBottom - footerBlock);
-    }
+    // Footer — pin near bottom of page 1 without creating page 2
+    y = Math.min(Math.max(y + 10, pageBottom - 36), pageBottom - 28);
     doc
       .moveTo(leftX, y)
       .lineTo(rightEdge, y)
-      .lineWidth(0.8)
+      .lineWidth(0.6)
       .strokeColor("#e5e7eb")
       .stroke();
-    y += 10;
+    y += 6;
     doc
       .font("Helvetica")
-      .fontSize(8)
+      .fontSize(7)
       .fillColor(muted)
       .text(
         `${c.legalName} · ${c.addressLine1}${c.addressLine2 ? `, ${c.addressLine2}` : ""}`,
@@ -494,7 +503,7 @@ export async function buildInvoicePdfBuffer(opts: {
         y,
         { width: pageWidth, align: "center", lineBreak: false }
       );
-    y += 12;
+    y += 9;
     doc.text(`${c.email} · ${c.website.replace(/^https?:\/\//, "")}`, leftX, y, {
       width: pageWidth,
       align: "center",

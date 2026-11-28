@@ -123,14 +123,6 @@ export function buildInvoiceEmailHtml(input: InvoiceEmailInput): string {
     : `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px 0;">
         <tr>
           <td style="padding:4px 0;color:${TEXT};font-size:14px;line-height:1.55;vertical-align:top;width:22px;">★</td>
-          <td style="padding:4px 0;color:${TEXT};font-size:14px;line-height:1.55;">Quick pick up from Toronto Pearson Airport. All we need is date, time &amp; your flight #</td>
-        </tr>
-        <tr>
-          <td style="padding:4px 0;color:${TEXT};font-size:14px;line-height:1.55;vertical-align:top;">★</td>
-          <td style="padding:4px 0;color:${TEXT};font-size:14px;line-height:1.55;">VIP Meet &amp; Greet Services available inside Toronto Pearson Airport. Please ask us for more info.</td>
-        </tr>
-        <tr>
-          <td style="padding:4px 0;color:${TEXT};font-size:14px;line-height:1.55;vertical-align:top;">★</td>
           <td style="padding:4px 0;color:${TEXT};font-size:14px;line-height:1.55;">Your safety and privacy is our top priority!</td>
         </tr>
       </table>`;
@@ -219,7 +211,7 @@ export function buildInvoiceEmailHtml(input: InvoiceEmailInput): string {
   const finePrint = isCredit
     ? `<p style="margin:0 0 20px 0;color:${MUTED};font-size:11px;line-height:1.55;">This credit note adjusts a previously issued SARJ tax invoice. Booking <strong style="color:#475569;">${e(bookingId)}</strong>. The PDF attached is your official record.${copyNote}</p>`
     : `<p style="margin:0 0 8px 0;color:${MUTED};font-size:11px;line-height:1.55;">
-        Complimentary bottled water, gum, phone chargers, and Wi‑Fi are provided in our vehicles for your comfort.
+        Enjoy complimentary bottled water, gum and phone chargers, onboard Wi-Fi to check emails or browse internet on the way. Ask your chauffeur for details.
       </p>
       <p style="margin:0 0 20px 0;color:${MUTED};font-size:11px;line-height:1.55;">
         <strong style="color:#475569;">Terms:</strong> SARJ Worldwide is not liable for delays due to weather, road conditions, or events beyond our control.
