@@ -347,35 +347,53 @@ function isDiscountLine(label: string): boolean {
   return /^discount$/i.test(String(label || "").trim());
 }
 
-/** Auto / system fare lines — extra customer items are everything else. */
+/** Auto / system fare lines — exact labels only so custom extras never get reclassified. */
 function isSystemFareLine(label: string): boolean {
   const t = String(label || "").trim();
   if (!t) return false;
   return (
     /^ride\s*fare$/i.test(t) ||
     /^stops$/i.test(t) ||
-    /^child\s*seat/i.test(t) ||
-    /^meet\s*&\s*greet/i.test(t) ||
-    /^bouquet/i.test(t) ||
-    /^airport\s*pickup/i.test(t) ||
+    /^child\s*seat\(s\)$/i.test(t) ||
+    /^meet\s*&\s*greet$/i.test(t) ||
+    /^bouquet of flowers$/i.test(t) ||
+    /^airport\s*pickup\s*fee(\s*\(gtaa\))?$/i.test(t) ||
     /^trip\s*charges$/i.test(t) ||
     isWaitingTimeLine(t) ||
     isDiscountLine(t)
   );
 }
 
+function lineHasContent(row: ManualLine): boolean {
+  return Boolean(row.label.trim() || String(row.amount || "").trim());
+}
+
+/** Keep one row per system label (first wins) — stops keystroke duplicate pollution. */
+function dedupeSystemLines(rows: ManualLine[]): ManualLine[] {
+  const seen = new Set<string>();
+  const out: ManualLine[] = [];
+  for (const row of rows) {
+    if (!isSystemFareLine(row.label)) continue;
+    const key = row.label.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(row);
+  }
+  return out.length ? out : [{ label: "Ride fare", amount: "" }];
+}
+
 function splitFareAndExtras(rows: ManualLine[]): {
   system: ManualLine[];
   extras: ManualLine[];
 } {
-  const system: ManualLine[] = [];
+  const systemRaw: ManualLine[] = [];
   const extras: ManualLine[] = [];
   for (const row of rows) {
-    if (isSystemFareLine(row.label)) system.push(row);
-    else if (row.label.trim() || String(row.amount || "").trim()) extras.push(row);
+    if (isSystemFareLine(row.label)) systemRaw.push(row);
+    else if (lineHasContent(row)) extras.push(row);
   }
   return {
-    system: system.length ? system : [{ label: "Ride fare", amount: "" }],
+    system: dedupeSystemLines(systemRaw),
     extras,
   };
 }
@@ -384,11 +402,9 @@ function mergeSystemAndExtras(
   systemRows: ManualLine[],
   extras: ManualLine[]
 ): ManualLine[] {
-  const system = systemRows.filter((l) => isSystemFareLine(l.label));
-  const base = system.length ? system : [{ label: "Ride fare", amount: "" }];
-  const extraRows = extras.filter(
-    (e) => e.label.trim() || String(e.amount || "").trim()
-  );
+  const base = dedupeSystemLines(systemRows);
+  // Extras replace as a list — never fold into system, even if the label looks similar.
+  const extraRows = extras.filter(lineHasContent);
   return [...base, ...extraRows];
 }
 
@@ -1154,14 +1170,21 @@ export default function AdminBillingPage() {
     setStopRows([]);
   }
 
-  /** Update extra items and keep Charges / totals in sync. */
+  /** Update extra items and keep Charges / totals in sync (extras list is source of truth). */
   function applyExtraItems(next: ManualLine[]) {
     setExtraItems(next);
     setFareManual(true);
-    setManualLines((prev) => {
-      const { system } = splitFareAndExtras(prev);
-      return mergeSystemAndExtras(system, next);
-    });
+    setManualLines((prev) =>
+      mergeSystemAndExtras(dedupeSystemLines(prev), next)
+    );
+  }
+
+  /** Charges sidebar edits — rebuild system+extras cleanly so rows never accumulate. */
+  function syncChargesLines(next: ManualLine[]) {
+    setFareManual(true);
+    const { system, extras } = splitFareAndExtras(next);
+    setExtraItems(extras);
+    setManualLines(mergeSystemAndExtras(system, extras));
   }
 
   function syncStops(next: string[]) {
@@ -2543,13 +2566,12 @@ export default function AdminBillingPage() {
                           <input
                             value={line.label}
                             onChange={(e) => {
-                              setFareManual(true);
                               const label = e.target.value;
-                              const next = manualLines.map((row, i) =>
-                                i === idx ? { ...row, label } : row
+                              syncChargesLines(
+                                manualLines.map((row, i) =>
+                                  i === idx ? { ...row, label } : row
+                                )
                               );
-                              setManualLines(next);
-                              setExtraItems(splitFareAndExtras(next).extras);
                             }}
                             placeholder="e.g. Ride fare"
                             className={fieldClass}
@@ -2558,13 +2580,12 @@ export default function AdminBillingPage() {
                             <input
                               value={line.amount}
                               onChange={(e) => {
-                                setFareManual(true);
                                 const amount = e.target.value;
-                                const next = manualLines.map((row, i) =>
-                                  i === idx ? { ...row, amount } : row
+                                syncChargesLines(
+                                  manualLines.map((row, i) =>
+                                    i === idx ? { ...row, amount } : row
+                                  )
                                 );
-                                setManualLines(next);
-                                setExtraItems(splitFareAndExtras(next).extras);
                               }}
                               placeholder="0.00"
                               inputMode="decimal"
@@ -2574,14 +2595,8 @@ export default function AdminBillingPage() {
                               type="button"
                               disabled={manualLines.length <= 1}
                               onClick={() => {
-                                setFareManual(true);
-                                const next = manualLines.filter((_, i) => i !== idx);
-                                const split = splitFareAndExtras(next);
-                                setExtraItems(split.extras);
-                                setManualLines(
-                                  split.system.length
-                                    ? mergeSystemAndExtras(split.system, split.extras)
-                                    : [{ label: "Ride fare", amount: "" }]
+                                syncChargesLines(
+                                  manualLines.filter((_, i) => i !== idx)
                                 );
                               }}
                               className="text-xs text-rose-700 font-semibold disabled:opacity-30 shrink-0 px-1"
