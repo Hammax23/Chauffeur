@@ -2329,36 +2329,37 @@ export default function AdminBillingPage() {
                           </div>
                         </div>
                         <div>
-                          <label className={labelClass}>Vehicle</label>
-                          <div className="relative">
-                            <Car className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94a3b8] pointer-events-none" />
-                            <select
-                              value={vehicleId || selectedFleetVehicle?.id || ""}
-                              onChange={(e) => {
-                                const id = e.target.value;
-                                const v = findFleetVehicle(fleetVehicles, id);
-                                setVehicleId(id);
-                                setFareManual(false);
-                                setStandalone((s) => ({
-                                  ...s,
-                                  vehicle: v?.name || v?.dropdownName || "",
-                                }));
-                              }}
-                              className={`${fieldClass} pl-10`}
-                            >
-                              <option value="">Select vehicle…</option>
-                              {!selectedFleetVehicle && standalone.vehicle ? (
-                                <option value="">
-                                  {standalone.vehicle} (from booking — pick fleet match)
-                                </option>
-                              ) : null}
-                              {fleetVehicles.map((v) => (
-                                <option key={v.id} value={v.id}>
-                                  {v.dropdownName || v.name}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
+                          <label className={`${labelClass} inline-flex items-center gap-1.5`}>
+                            <Car className="w-3.5 h-3.5 text-[#94a3b8]" />
+                            Vehicle
+                          </label>
+                          {/* No icon inside native <select> — macOS ignores left padding and overlaps text */}
+                          <select
+                            value={vehicleId || selectedFleetVehicle?.id || ""}
+                            onChange={(e) => {
+                              const id = e.target.value;
+                              const v = findFleetVehicle(fleetVehicles, id);
+                              setVehicleId(id);
+                              setFareManual(false);
+                              setStandalone((s) => ({
+                                ...s,
+                                vehicle: v?.name || v?.dropdownName || "",
+                              }));
+                            }}
+                            className={`${fieldClass} appearance-auto`}
+                          >
+                            <option value="">Select vehicle…</option>
+                            {!selectedFleetVehicle && standalone.vehicle ? (
+                              <option value="">
+                                {standalone.vehicle} (from booking — pick fleet match)
+                              </option>
+                            ) : null}
+                            {fleetVehicles.map((v) => (
+                              <option key={v.id} value={v.id}>
+                                {v.dropdownName || v.name}
+                              </option>
+                            ))}
+                          </select>
                         </div>
                         {isHourly ? (
                           <div>
