@@ -29,6 +29,8 @@ export type InvoiceFareSnapshot = {
     name: string;
     email: string;
     phone: string;
+    /** Company paying for a business trip. */
+    companyName?: string;
   };
   trip: {
     serviceType: string;

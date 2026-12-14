@@ -1,4 +1,5 @@
 import prisma from "./prisma";
+import { normalizeTripPurpose } from "@/lib/trip-purpose";
 import {
   TERMINAL_RESERVATION_STATUSES,
   isReservationTerminal,
@@ -64,6 +65,8 @@ export interface ReservationData {
   routeDistanceValue?: number;
   /** CUSTOM = admin Custom Reservation; WEB = website; APP = mobile. */
   bookingSource?: "CUSTOM" | "WEB" | "APP" | string;
+  tripPurpose?: string | null;
+  companyName?: string | null;
 }
 
 // Driver interface for API compatibility
@@ -179,6 +182,8 @@ export async function addReservation(data: ReservationData) {
       email: data.email,
       phone: data.phone,
       serviceType: data.serviceType,
+      tripPurpose: normalizeTripPurpose(data.tripPurpose),
+      companyName: normalizeTripPurpose(data.tripPurpose) === "BUSINESS" ? data.companyName?.trim() || null : null,
       vehicle: data.vehicle,
       passengers: data.passengers || 1,
       childSeats: data.childSeats || 0,
@@ -495,6 +500,13 @@ export async function updateReservation(
   const actor = opts.actor || "admin";
   try {
     const data: Record<string, unknown> = { ...updates };
+    if ("tripPurpose" in updates) {
+      data.tripPurpose = normalizeTripPurpose(updates.tripPurpose);
+      if (data.tripPurpose !== "BUSINESS") data.companyName = null;
+    }
+    if (typeof data.companyName === "string") {
+      data.companyName = data.companyName.trim().slice(0, 120) || null;
+    }
     const status = typeof updates.status === "string" ? updates.status : null;
     const acceptedLike = ["ACCEPTED", "ON THE WAY", "ARRIVED", "CIC", "STOP", "DONE"];
 

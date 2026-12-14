@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
-import { sanitizeInput } from "@/lib/sanitize";
+import { cleanText } from "@/lib/sanitize";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   normalizeAppGratuityPercent,
@@ -24,8 +24,8 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const clientAmount = typeof body.amount === "number" ? body.amount : 0;
-    const vehicleId = sanitizeInput(body.vehicleId);
-    const bookingMode = sanitizeInput(body.bookingMode) === "hourly" ? "hourly" : "distance";
+    const vehicleId = cleanText(body.vehicleId);
+    const bookingMode = cleanText(body.bookingMode) === "hourly" ? "hourly" : "distance";
     const distanceMeters = typeof body.distanceMeters === "number" ? body.distanceMeters : 0;
     const hourlyDuration = typeof body.hourlyDuration === "number" ? body.hourlyDuration : 3;
     const stopCount = typeof body.stopCount === "number" ? body.stopCount : 0;
@@ -35,14 +35,14 @@ export async function POST(request: NextRequest) {
     const gratuityPercent = normalizeAppGratuityPercent(
       typeof body.gratuityPercent === "number" ? body.gratuityPercent : undefined
     );
-    const pickupLocation = sanitizeInput(body.pickupLocation || "");
-    const currency = sanitizeInput(body.currency) || "cad";
-    const email = sanitizeInput(body.email);
+    const pickupLocation = cleanText(body.pickupLocation || "");
+    const currency = cleanText(body.currency) || "cad";
+    const email = cleanText(body.email);
 
     const metadata: Record<string, string> = {};
     if (body.metadata && typeof body.metadata === "object") {
       for (const [key, value] of Object.entries(body.metadata)) {
-        metadata[sanitizeInput(key)] = sanitizeInput(String(value));
+        metadata[cleanText(key)] = cleanText(String(value));
       }
     }
 

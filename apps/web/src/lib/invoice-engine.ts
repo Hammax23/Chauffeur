@@ -16,6 +16,7 @@ import {
   parseEmailList,
 } from "@/lib/email-delivery";
 import { buildInvoiceEmailHtml } from "@/lib/invoice-email";
+import { invoiceOpenPixelUrl } from "@/lib/invoice-view";
 import type { InvoiceFareSnapshot, InvoiceJobType } from "@/lib/invoice-types";
 import { roundMoney } from "@/lib/invoice-types";
 import { syncInvoiceToQuickBooks } from "@/lib/integrations/quickbooks";
@@ -93,8 +94,18 @@ async function enqueueJobs(invoiceId: string, types: InvoiceJobType[]) {
   }
 }
 
-function parseSnapshot(json: string): InvoiceFareSnapshot {
+export function parseSnapshot(json: string): InvoiceFareSnapshot {
   return JSON.parse(json) as InvoiceFareSnapshot;
+}
+
+/** Company on the linked booking, for business trips only. */
+async function bookingCompanyName(reservationId?: string | null): Promise<string | undefined> {
+  if (!reservationId) return undefined;
+  const r = await prisma.reservation.findUnique({
+    where: { id: reservationId },
+    select: { tripPurpose: true, companyName: true },
+  });
+  return r?.tripPurpose === "BUSINESS" ? r.companyName || undefined : undefined;
 }
 
 async function loadReservationSource(reservationId: string): Promise<ReservationInvoiceSource | null> {
@@ -416,6 +427,7 @@ async function runEmailJob(invoiceId: string): Promise<void> {
     bookingId: inv.bookingId,
     snapshot,
     kind: inv.kind,
+    openPixelUrl: invoiceOpenPixelUrl(inv.id),
   });
 
   const sent = await sendTransactionalEmail({
@@ -440,6 +452,41 @@ async function runEmailJob(invoiceId: string): Promise<void> {
       emailedAt: new Date(),
       status: inv.status === "ISSUED" ? "EMAILED" : inv.status,
     },
+  });
+}
+
+/**
+ * Emails an unpaid invoice with a payment button. Leaves the invoice's email status
+ * alone, so the paid invoice still goes out after payment, and does not store the
+ * PDF, so the saved copy is never the unpaid one.
+ */
+export async function sendInvoiceWithPayLink(opts: {
+  invoiceId: string;
+  toEmail: string;
+  payUrl: string;
+}): Promise<boolean> {
+  const inv = await prisma.invoice.findUniqueOrThrow({ where: { id: opts.invoiceId } });
+  const snapshot = parseSnapshot(inv.snapshotJson);
+  const buffer = await buildInvoicePdfBuffer({ invoiceNumber: inv.invoiceNumber, snapshot });
+  return sendTransactionalEmail({
+    to: opts.toEmail,
+    subject: `Invoice ${inv.invoiceNumber} from SARJ Chauffeur`,
+    html: buildInvoiceEmailHtml({
+      invoiceNumber: inv.invoiceNumber,
+      bookingId: inv.bookingId,
+      snapshot,
+      kind: inv.kind,
+      payUrl: opts.payUrl,
+      openPixelUrl: invoiceOpenPixelUrl(inv.id),
+    }),
+    attachments: [
+      {
+        filename: invoicePdfFileName(inv.invoiceNumber),
+        content: buffer,
+        contentType: "application/pdf",
+      },
+    ],
+    logLabel: "invoice-payment-link",
   });
 }
 
@@ -498,6 +545,7 @@ export async function resendInvoiceEmail(opts: {
       snapshot,
       kind: inv.kind,
       isCopy: true,
+      openPixelUrl: invoiceOpenPixelUrl(inv.id),
     }),
     attachments: [
       {
@@ -801,6 +849,7 @@ export async function saveStandaloneDraft(
     reservationId,
     customerName,
     customerEmail: emailForSnap,
+    companyName: await bookingCompanyName(reservationId),
   });
   if (!snapshot.lines.some((l) => l.key.startsWith("line_"))) {
     return { ok: false as const, error: "Line amounts must be non-zero" };
@@ -1034,6 +1083,7 @@ export async function issueStandaloneInvoice(
     reservationId,
     customerName,
     customerEmail,
+    companyName: await bookingCompanyName(reservationId),
   });
   if (!snapshot.lines.some((l) => l.key.startsWith("line_"))) {
     return { ok: false as const, error: "Line amounts must be non-zero" };

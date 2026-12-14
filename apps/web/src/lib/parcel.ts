@@ -54,3 +54,19 @@ export function formatParcelWeight(raw?: string | null): string {
   const rounded = Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
   return `${rounded} kg`;
 }
+
+/** Email text: swap the stored PARCEL|key=value line for labelled lines; other text is untouched. */
+export function readableParcelRequirements(text: string): string {
+  return text.replace(
+    /^PARCEL\|recipient=([^|\n]*)\|phone=([^|\n]*)(?:\|weight=([^|\n]*))?(?:\|note=(.*))?$/m,
+    (_line, name, phone, weight, note) =>
+      [
+        `Recipient: ${name}`,
+        `Recipient phone: ${phone}`,
+        weight ? `Weight: ${weight}` : "",
+        note ? `Note: ${note}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n")
+  );
+}

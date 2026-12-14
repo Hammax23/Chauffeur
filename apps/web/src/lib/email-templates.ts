@@ -125,8 +125,8 @@ export function emailDataRow(label: string, value: string, opts?: { link?: boole
     ? `font-family:ui-monospace,Consolas,monospace;font-size:13px;color:${TEXT};font-weight:600;`
     : `font-size:14px;color:${TEXT};font-weight:600;`;
   const val = opts?.link
-    ? `<a href="${value.startsWith("mailto:") || value.startsWith("tel:") ? value : "#"}" style="color:${GOLD};text-decoration:none;${valStyle}">${e(value.replace(/^(mailto:|tel:)/, ""))}</a>`
-    : `<span style="${valStyle}">${value}</span>`;
+    ? `<a href="${value.startsWith("mailto:") || value.startsWith("tel:") ? e(value) : "#"}" style="color:${GOLD};text-decoration:none;${valStyle}">${e(value.replace(/^(mailto:|tel:)/, ""))}</a>`
+    : `<span style="${valStyle}">${e(value)}</span>`;
   return `<tr>
     <td style="padding:7px 0;color:${MUTED};font-size:13px;width:38%;vertical-align:top;">${e(label)}</td>
     <td style="padding:7px 0;vertical-align:top;">${val}</td>
@@ -348,6 +348,8 @@ export interface ReservationEmailData {
   etr407?: boolean;
   meetGreet?: boolean;
   bouquetFlowers?: boolean;
+  tripPurpose?: string;
+  companyName?: string;
   airline?: string;
   flightNumber?: string;
   flightNote?: string;
@@ -397,6 +399,8 @@ function reservationPassengerRows(d: ReservationEmailData): string {
 
 function reservationTripRows(d: ReservationEmailData): string {
   let r = "";
+  if (d.tripPurpose) r += emailDataRow("Trip purpose", d.tripPurpose);
+  if (d.companyName) r += emailDataRow("Company", d.companyName);
   r += emailDataRow("Booking Mode", d.bookingMode === "hourly" ? "Hourly" : "Distance Based");
   r += emailDataRow("Vehicle", d.vehicle);
   r += emailDataRow("Date & time", d.formattedDateTime);
@@ -477,7 +481,7 @@ export function buildReservationAdminEmail(d: ReservationEmailData): string {
         </div>`
       : "";
   const special = d.specialRequirements
-    ? emailSection("Special requirements", `<p style="margin:0;color:#475569;font-size:14px;line-height:1.65;">${e(d.specialRequirements)}</p>`)
+    ? emailSection("Special requirements", `<p style="margin:0;color:#475569;font-size:14px;line-height:1.65;white-space:pre-line;">${e(d.specialRequirements)}</p>`)
     : "";
   return emailDocument(
     emailHeader({
@@ -503,7 +507,7 @@ export function buildReservationAdminEmail(d: ReservationEmailData): string {
 export function buildReservationUserEmail(d: ReservationEmailData): string {
   const track = emailBookingRef(d.bookingId);
   const special = d.specialRequirements
-    ? emailCallout(`<strong>Special requests:</strong> ${e(d.specialRequirements)}`)
+    ? emailCallout(`<strong>Special requests:</strong> <span style="white-space:pre-line;">${e(d.specialRequirements)}</span>`)
     : "";
   return emailDocument(
     emailHeader({

@@ -3,6 +3,7 @@
  * Table-based HTML for Gmail / Outlook / Apple Mail.
  */
 import { escapeHtml } from "@/lib/email-delivery";
+import { readableParcelRequirements } from "@/lib/parcel";
 import type { InvoiceFareSnapshot } from "@/lib/invoice-types";
 import {
   buildInvoiceDisplayLines,
@@ -42,9 +43,9 @@ function itemRowsHtml(snapshot: InvoiceFareSnapshot): string {
       const amountCell = moneyCadSigned(line.amount);
       return `<tr>
         <td style="padding:14px 0;border-bottom:1px solid ${BORDER};color:${TEXT};font-size:13px;line-height:1.55;vertical-align:top;">${e(line.description)}</td>
-        <td style="padding:14px 8px;border-bottom:1px solid ${BORDER};color:${TEXT};font-size:13px;text-align:center;vertical-align:top;white-space:nowrap;">${e(String(line.quantity))}</td>
-        <td style="padding:14px 8px;border-bottom:1px solid ${BORDER};color:${TEXT};font-size:13px;text-align:right;vertical-align:top;white-space:nowrap;">${e(moneyCad(absUnit))}</td>
-        <td style="padding:14px 0 14px 8px;border-bottom:1px solid ${BORDER};color:${TEXT};font-size:13px;text-align:right;vertical-align:top;white-space:nowrap;font-weight:600;">${e(amountCell)}</td>
+        <td class="inv-qty" style="padding:14px 8px;border-bottom:1px solid ${BORDER};color:${TEXT};font-size:13px;text-align:center;vertical-align:top;white-space:nowrap;">${e(String(line.quantity))}</td>
+        <td class="inv-price" style="padding:14px 8px;border-bottom:1px solid ${BORDER};color:${TEXT};font-size:13px;text-align:right;vertical-align:top;white-space:nowrap;">${e(moneyCad(absUnit))}</td>
+        <td class="inv-amount" style="padding:14px 0 14px 8px;border-bottom:1px solid ${BORDER};color:${TEXT};font-size:13px;text-align:right;vertical-align:top;white-space:nowrap;font-weight:600;">${e(amountCell)}</td>
       </tr>`;
     })
     .join("");
@@ -56,6 +57,14 @@ export type InvoiceEmailInput = {
   snapshot: InvoiceFareSnapshot;
   kind?: string;
   isCopy?: boolean;
+  /** Adds the "View invoice online" button (email only). */
+  viewUrl?: string;
+  /** Adds the payment button to an unpaid invoice (email only). */
+  payUrl?: string;
+  /** Records that the email was opened (email only). */
+  openPixelUrl?: string;
+  /** Rendering the online page: no button, no "attached" wording. */
+  isWebView?: boolean;
 };
 
 /**
@@ -180,19 +189,19 @@ export function buildInvoiceEmailHtml(input: InvoiceEmailInput): string {
   if (isMeaningfulTripDetail(trip?.specialRequirements)) {
     tripRows.push({
       label: "Special Details",
-      value: String(trip.specialRequirements).trim(),
+      value: readableParcelRequirements(String(trip.specialRequirements).trim()),
     });
   }
 
   const tripBlock =
     tripRows.length > 0
       ? `<tr>
-          <td style="padding:0 32px;">
+          <td class="inv-pad" style="padding:0 32px;">
             <div style="height:1px;background:${BORDER};line-height:1px;font-size:0;">&nbsp;</div>
           </td>
         </tr>
         <tr>
-          <td style="padding:18px 32px 8px 32px;">
+          <td class="inv-pad" style="padding:18px 32px 8px 32px;">
             <p style="margin:0 0 10px 0;color:${MUTED};font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">Trip / service</p>
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
               ${tripRows
@@ -209,7 +218,7 @@ export function buildInvoiceEmailHtml(input: InvoiceEmailInput): string {
       : "";
 
   const finePrint = isCredit
-    ? `<p style="margin:0 0 20px 0;color:${MUTED};font-size:11px;line-height:1.55;">This credit note adjusts a previously issued SARJ tax invoice. Booking <strong style="color:#475569;">${e(bookingId)}</strong>. The PDF attached is your official record.${copyNote}</p>`
+    ? `<p style="margin:0 0 20px 0;color:${MUTED};font-size:11px;line-height:1.55;">This credit note adjusts a previously issued SARJ tax invoice. Booking <strong style="color:#475569;">${e(bookingId)}</strong>.${input.isWebView ? "" : " The PDF attached is your official record."}${copyNote}</p>`
     : `<p style="margin:0 0 8px 0;color:${MUTED};font-size:11px;line-height:1.55;">
         Enjoy complimentary bottled water, gum and phone chargers, onboard Wi-Fi to check emails or browse internet on the way. Ask your chauffeur for details.
       </p>
@@ -218,7 +227,7 @@ export function buildInvoiceEmailHtml(input: InvoiceEmailInput): string {
         <strong style="color:#475569;">Cancellation:</strong> Transfers typically require 24 hours’ notice; coaches/buses 48 hours; hourly service often 12 hours — see your confirmation and
         <a href="${e(siteBaseUrl())}/privacy-policy#cancellation" style="color:${GOLD};text-decoration:underline;">cancellation policy</a> for full details.
         Booking <strong style="color:#475569;">${e(bookingId)}</strong>.${copyNote}
-        A branded PDF tax invoice is attached (Stripe card receipts are payment confirmation only — not a duplicate charge).
+        ${input.isWebView ? "" : "A branded PDF tax invoice is attached (Stripe card receipts are payment confirmation only — not a duplicate charge)."}
       </p>`;
 
   return `<!DOCTYPE html>
@@ -228,14 +237,24 @@ export function buildInvoiceEmailHtml(input: InvoiceEmailInput): string {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <title>${e(title)} — SARJ Worldwide</title>
+  <style>
+    /* Phones: give the item description the room. Larger screens are unaffected. */
+    @media only screen and (max-width:600px) {
+      .inv-page { padding-left:4px !important; padding-right:4px !important; }
+      .inv-pad { padding-left:14px !important; padding-right:14px !important; }
+      .inv-qty { width:26px !important; padding-left:4px !important; padding-right:4px !important; }
+      .inv-price, .inv-amount { width:1% !important; padding-left:4px !important; padding-right:0 !important; }
+      .inv-price { padding-right:4px !important; }
+    }
+  </style>
 </head>
 <body style="margin:0;padding:0;background:#f3f4f6;font-family:${FONT};-webkit-font-smoothing:antialiased;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f4f6;padding:28px 12px;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="inv-page" style="background:#f3f4f6;padding:28px 12px;">
     <tr><td align="center">
       <table role="presentation" width="680" cellspacing="0" cellpadding="0" style="max-width:680px;width:100%;background:#ffffff;border:1px solid ${BORDER};">
 
         <tr>
-          <td style="padding:28px 32px 18px 32px;">
+          <td class="inv-pad" style="padding:28px 32px 18px 32px;">
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
               <tr>
                 <td style="vertical-align:top;width:62%;">
@@ -268,33 +287,48 @@ export function buildInvoiceEmailHtml(input: InvoiceEmailInput): string {
         </tr>
 
         <tr>
-          <td style="padding:0 32px;">
+          <td class="inv-pad" style="padding:0 32px;">
             <div style="height:3px;background:${RULE};line-height:3px;font-size:0;">&nbsp;</div>
           </td>
         </tr>
 
         <tr>
-          <td style="padding:28px 32px 8px 32px;">
+          <td class="inv-pad" style="padding:28px 32px 8px 32px;">
             <h1 style="margin:0 0 12px 0;color:${SLATE};font-size:28px;font-weight:700;letter-spacing:-0.02em;line-height:1.2;">${e(title)}</h1>
             <p style="margin:0 0 16px 0;color:${TEXT};font-size:15px;line-height:1.55;">${e(thanks)}</p>
             ${bullets}
+            ${
+              input.payUrl && !paid && !isCredit
+                ? `<p style="margin:0 0 20px 0;"><a href="${e(input.payUrl)}" style="display:inline-block;background:${GOLD};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:6px;">Pay securely</a></p>`
+                : ""
+            }
+            ${
+              input.viewUrl
+                ? `<p style="margin:0 0 20px 0;"><a href="${e(input.viewUrl)}" style="display:inline-block;background:${GOLD};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:6px;">View invoice online</a></p>`
+                : ""
+            }
             ${finePrint}
           </td>
         </tr>
 
         <tr>
-          <td style="padding:0 32px;">
+          <td class="inv-pad" style="padding:0 32px;">
             <div style="height:1px;background:${BORDER};line-height:1px;font-size:0;">&nbsp;</div>
           </td>
         </tr>
 
         <tr>
-          <td style="padding:22px 32px;">
+          <td class="inv-pad" style="padding:22px 32px;">
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
               <tr>
                 <td style="vertical-align:top;width:33%;padding-right:12px;">
                   <p style="margin:0 0 6px 0;color:${MUTED};font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">Customer</p>
                   <p style="margin:0;color:${TEXT};font-size:14px;font-weight:600;line-height:1.4;">${e(guest.name)}</p>
+                  ${
+                    snapshot.customer.companyName
+                      ? `<p style="margin:4px 0 0 0;color:${TEXT};font-size:13px;line-height:1.4;">${e(snapshot.customer.companyName)}</p>`
+                      : ""
+                  }
                   ${
                     guest.phone
                       ? `<p style="margin:4px 0 0 0;color:${MUTED};font-size:12px;line-height:1.4;">${e(formatInvoicePhone(guest.phone))}</p>`
@@ -323,19 +357,19 @@ export function buildInvoiceEmailHtml(input: InvoiceEmailInput): string {
         ${tripBlock}
 
         <tr>
-          <td style="padding:0 32px;">
+          <td class="inv-pad" style="padding:0 32px;">
             <div style="height:1px;background:${BORDER};line-height:1px;font-size:0;">&nbsp;</div>
           </td>
         </tr>
 
         <tr>
-          <td style="padding:8px 32px 8px 32px;">
+          <td class="inv-pad" style="padding:8px 32px 8px 32px;">
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
               <tr>
                 <td style="padding:12px 0;border-bottom:2px solid ${SLATE};color:${MUTED};font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">Items</td>
-                <td style="padding:12px 8px;border-bottom:2px solid ${SLATE};color:${MUTED};font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;text-align:center;width:70px;">Qty</td>
-                <td style="padding:12px 8px;border-bottom:2px solid ${SLATE};color:${MUTED};font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;text-align:right;width:80px;">Price</td>
-                <td style="padding:12px 0 12px 8px;border-bottom:2px solid ${SLATE};color:${MUTED};font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;text-align:right;width:90px;">Amount</td>
+                <td class="inv-qty" style="padding:12px 8px;border-bottom:2px solid ${SLATE};color:${MUTED};font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;text-align:center;width:70px;">Qty</td>
+                <td class="inv-price" style="padding:12px 8px;border-bottom:2px solid ${SLATE};color:${MUTED};font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;text-align:right;width:80px;">Price</td>
+                <td class="inv-amount" style="padding:12px 0 12px 8px;border-bottom:2px solid ${SLATE};color:${MUTED};font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;text-align:right;width:90px;">Amount</td>
               </tr>
               ${itemRowsHtml(snapshot)}
             </table>
@@ -343,7 +377,7 @@ export function buildInvoiceEmailHtml(input: InvoiceEmailInput): string {
         </tr>
 
         <tr>
-          <td style="padding:8px 32px 28px 32px;">
+          <td class="inv-pad" style="padding:8px 32px 28px 32px;">
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
               <tr>
                 <td style="width:48%;">&nbsp;</td>
@@ -358,7 +392,7 @@ export function buildInvoiceEmailHtml(input: InvoiceEmailInput): string {
         </tr>
 
         <tr>
-          <td style="padding:18px 32px;background:#fafafa;border-top:1px solid ${BORDER};">
+          <td class="inv-pad" style="padding:18px 32px;background:#fafafa;border-top:1px solid ${BORDER};">
             <p style="margin:0;color:${MUTED};font-size:11px;line-height:1.55;text-align:center;">
               ${e(company.legalName)} · ${e(company.addressLine1)}${company.addressLine2 ? `, ${e(company.addressLine2)}` : ""}<br>
               <a href="mailto:${e(company.email)}" style="color:${GOLD};text-decoration:none;">${e(company.email)}</a>
@@ -370,6 +404,7 @@ export function buildInvoiceEmailHtml(input: InvoiceEmailInput): string {
       </table>
     </td></tr>
   </table>
+${input.openPixelUrl ? `<img src="${e(input.openPixelUrl)}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px;" />` : ""}
 </body>
 </html>`;
 }

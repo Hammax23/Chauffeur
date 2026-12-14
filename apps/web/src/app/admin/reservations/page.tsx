@@ -1,5 +1,7 @@
 "use client";
 
+import TripPurposeToggle from "@/components/TripPurposeToggle";
+import { tripPurposeLabel } from "@/lib/trip-purpose";
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -101,6 +103,9 @@ interface Reservation {
   assignmentChannel?: string | null;
   /** CUSTOM | WEB | APP — who created the booking (admin-only display). */
   bookingSource?: string | null;
+  /** PERSONAL | BUSINESS */
+  tripPurpose?: string | null;
+  companyName?: string | null;
   /** ISO — trip timer starts when driver reaches On The Way */
   driverOnTheWayAt?: string | null;
   /** JSON [{ start, end? }] mid-trip Stop → Continue */
@@ -768,6 +773,11 @@ export default function ReservationsPage() {
                           Parcel
                         </span>
                       ) : null}
+                      {r.tripPurpose === "BUSINESS" ? (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase bg-amber-50 text-amber-800 border border-amber-200">
+                          Business
+                        </span>
+                      ) : null}
                       {(() => {
                         const src = String(r.bookingSource || "")
                           .trim()
@@ -956,6 +966,12 @@ export default function ReservationsPage() {
                                 {displayServiceTypeLabel(r.serviceType)}
                               </p>
                             )}
+                            {tripPurposeLabel(r.tripPurpose) ? (
+                              <p><span className="text-gray-500">Trip purpose:</span> {tripPurposeLabel(r.tripPurpose)}</p>
+                            ) : null}
+                            {r.companyName ? (
+                              <p><span className="text-gray-500">Company:</span> {r.companyName}</p>
+                            ) : null}
                             {(() => {
                               const src = String(r.bookingSource || "")
                                 .trim()
@@ -1751,6 +1767,25 @@ export default function ReservationsPage() {
                 </div>
               </div>
 
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Trip Purpose</label>
+                <TripPurposeToggle
+                  value={editingReservation.tripPurpose}
+                  onChange={(tripPurpose) => setEditingReservation({ ...editingReservation, tripPurpose })}
+                />
+                {editingReservation.tripPurpose === "BUSINESS" && (
+                  <input
+                    type="text"
+                    aria-label="Company name"
+                    placeholder="Company name *"
+                    maxLength={120}
+                    value={editingReservation.companyName || ""}
+                    onChange={(e) => setEditingReservation({ ...editingReservation, companyName: e.target.value })}
+                    className="mt-2 w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#C9A063] focus:border-transparent"
+                  />
+                )}
+              </div>
+
               {/* Trip Details */}
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -1823,9 +1858,11 @@ export default function ReservationsPage() {
                   pickupLocation: editingReservation.pickupLocation,
                   dropoffLocation: editingReservation.dropoffLocation,
                   specialRequirements: editingReservation.specialRequirements,
+                  tripPurpose: editingReservation.tripPurpose,
+                  companyName: editingReservation.companyName,
                 })}
                 className="flex-1 px-4 py-3 bg-[#C9A063] text-white rounded-xl font-medium hover:bg-[#B8904F] transition-colors flex items-center justify-center gap-2"
-                disabled={actionLoading}
+                disabled={actionLoading || (editingReservation.tripPurpose === "BUSINESS" && !editingReservation.companyName?.trim())}
               >
                 {actionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                 Save Changes

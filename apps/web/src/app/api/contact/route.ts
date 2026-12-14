@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sanitizeInput, isValidEmail } from "@/lib/sanitize";
+import { cleanText, isValidEmail } from "@/lib/sanitize";
+import { validateBookingPhone } from "@/lib/booking-phone";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { buildContactAdminEmail, buildContactUserEmail } from "@/lib/email-templates";
@@ -33,14 +34,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: turnstileResult.error }, { status: 403 });
     }
 
-    const fullName = sanitizeInput(body.fullName || body.passengerName);
-    const email = sanitizeInput(body.email);
-    const phone = sanitizeInput(body.phone);
-    const phoneCode = sanitizeInput(body.phoneCode) || "+1";
-    const additionalNotes = sanitizeInput(body.additionalNotes);
+    const fullName = cleanText(body.fullName || body.passengerName);
+    const email = cleanText(body.email);
+    const phone = cleanText(body.phone);
+    const phoneCode = cleanText(body.phoneCode) || "+1";
+    const additionalNotes = cleanText(body.additionalNotes);
 
     if (!fullName || !email || !phone) {
       return NextResponse.json({ error: "Please fill in all required fields" }, { status: 400 });
+    }
+
+    const phoneError = validateBookingPhone(phone, phoneCode);
+    if (phoneError) {
+      return NextResponse.json({ error: phoneError }, { status: 400 });
     }
 
     if (!isValidEmail(email)) {

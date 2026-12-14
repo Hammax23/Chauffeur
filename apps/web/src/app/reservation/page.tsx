@@ -54,6 +54,9 @@ import {
   formatParcelWeight,
   isParcelServiceType,
 } from "@/lib/parcel";
+import TripPurposeToggle from "@/components/TripPurposeToggle";
+import type { TripPurpose } from "@/lib/trip-purpose";
+import { cleanPhoneInput, validateBookingPhone, validateRecipientPhone } from "@/lib/booking-phone";
 
 const COUNTRY_CODES = [
   { code: "+1", label: "CA", name: "Canada", flagCode: "ca" },
@@ -82,6 +85,8 @@ function ReservationPageContent() {
   const [vehicleCategoryFilter, setVehicleCategoryFilter] = useState<"All" | FleetCategory>("All");
   const [reservationFleet, setReservationFleet] = useState<FleetVehicle[]>(fleetData);
   const [countryCode, setCountryCode] = useState(COUNTRY_CODES[0].code);
+  // Canada and the US share +1, so the flag needs its own state.
+  const [countryFlag, setCountryFlag] = useState(COUNTRY_CODES[0].flagCode);
   const [countryDropdownOpen, setCountryDropdownOpen] = useState(false);
   const [mobileMapOpen, setMobileMapOpen] = useState(false);
   const [placesOpen, setPlacesOpen] = useState(false);
@@ -242,6 +247,11 @@ function ReservationPageContent() {
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [tripPurpose, setTripPurpose] = useState<TripPurpose>("PERSONAL");
+  const [companyName, setCompanyName] = useState("");
+  const [companyCardConfirmed, setCompanyCardConfirmed] = useState(false);
+  const businessReady =
+    tripPurpose !== "BUSINESS" || (companyName.trim() !== "" && companyCardConfirmed);
   const [specialRequirements, setSpecialRequirements] = useState("");
   const [recipientName, setRecipientName] = useState("");
   const [recipientPhone, setRecipientPhone] = useState("");
@@ -406,6 +416,8 @@ function ReservationPageContent() {
         body: JSON.stringify({
           firstName, lastName, email, phone, phoneCode: countryCode,
           serviceType,
+          tripPurpose,
+          companyName,
           bookingMode,
           transferType,
           adultsCount: isParcelServiceType(serviceType) ? 1 : adultsCount,
@@ -454,10 +466,10 @@ function ReservationPageContent() {
     } finally {
       setEmailSending(false);
     }
-  }, [firstName, lastName, email, phone, countryCode, serviceType, bookingMode, transferType, adultsCount, childrenCount, hourlyDuration, returnDateTime, pickupLocation, dropoffLocation, stops, pickupDateTime, selectedVehicle, passengersCount, childSeatCount, childSeatType, etr407, meetGreet, bouquetFlowers, specialRequirements, recipientName, recipientPhone, parcelWeight, parcelNote, routeDistance, routeDuration, routePrice, routeDistanceValue, gratuityPercent, airlineName, flightNumber, flightNote, billingAddress, zipCode, purchaseOrder, deptNumber, checkoutPaymentMethod, turnstileToken, resolveVehicle]);
+  }, [firstName, lastName, email, phone, countryCode, serviceType, tripPurpose, companyName, businessReady, bookingMode, transferType, adultsCount, childrenCount, hourlyDuration, returnDateTime, pickupLocation, dropoffLocation, stops, pickupDateTime, selectedVehicle, passengersCount, childSeatCount, childSeatType, etr407, meetGreet, bouquetFlowers, specialRequirements, recipientName, recipientPhone, parcelWeight, parcelNote, routeDistance, routeDuration, routePrice, routeDistanceValue, gratuityPercent, airlineName, flightNumber, flightNote, billingAddress, zipCode, purchaseOrder, deptNumber, checkoutPaymentMethod, turnstileToken, resolveVehicle]);
 
   const confirmCashReservation = useCallback(async () => {
-    if (!termsAccepted || !turnstileToken || emailSending) return;
+    if (!termsAccepted || !turnstileToken || emailSending || !businessReady) return;
     setPaymentError(null);
     setStepError("");
     setEmailSending(true);
@@ -481,6 +493,8 @@ function ReservationPageContent() {
         body: JSON.stringify({
           firstName, lastName, email, phone, phoneCode: countryCode,
           serviceType,
+          tripPurpose,
+          companyName,
           bookingMode,
           transferType,
           adultsCount: isParcelServiceType(serviceType) ? 1 : adultsCount,
@@ -531,7 +545,7 @@ function ReservationPageContent() {
     } finally {
       setEmailSending(false);
     }
-  }, [termsAccepted, turnstileToken, emailSending, resolveVehicle, selectedVehicle, firstName, lastName, email, phone, countryCode, serviceType, bookingMode, transferType, adultsCount, childrenCount, hourlyDuration, returnDateTime, pickupLocation, dropoffLocation, stops, pickupDateTime, passengersCount, childSeatCount, childSeatType, etr407, meetGreet, bouquetFlowers, specialRequirements, recipientName, recipientPhone, parcelWeight, parcelNote, routeDistance, routeDuration, routePrice, routeDistanceValue, gratuityPercent, airlineName, flightNumber, flightNote, billingAddress, zipCode, purchaseOrder, deptNumber]);
+  }, [termsAccepted, turnstileToken, emailSending, resolveVehicle, selectedVehicle, firstName, lastName, email, phone, countryCode, serviceType, tripPurpose, companyName, businessReady, bookingMode, transferType, adultsCount, childrenCount, hourlyDuration, returnDateTime, pickupLocation, dropoffLocation, stops, pickupDateTime, passengersCount, childSeatCount, childSeatType, etr407, meetGreet, bouquetFlowers, specialRequirements, recipientName, recipientPhone, parcelWeight, parcelNote, routeDistance, routeDuration, routePrice, routeDistanceValue, gratuityPercent, airlineName, flightNumber, flightNote, billingAddress, zipCode, purchaseOrder, deptNumber]);
 
   // Store route data; price is recalculated via useEffect when vehicle or route changes
   const handleRouteCalculated = useCallback((distance: string, duration: string, distanceValue: number, durationValue: number) => {
@@ -760,6 +774,8 @@ function ReservationPageContent() {
       if (isParcel) {
         if (!recipientName.trim()) { setStepError("Please enter the recipient name."); return false; }
         if (!recipientPhone.trim()) { setStepError("Please enter the recipient phone number."); return false; }
+        const recipientError = validateRecipientPhone(recipientPhone);
+        if (recipientError) { setStepError(recipientError); return false; }
       }
     } else if (step === 2) {
       if (!selectedVehicle) { setStepError("Please select a vehicle."); return false; }
@@ -769,7 +785,8 @@ function ReservationPageContent() {
       if (!email.trim()) { setStepError("Please enter your email address."); return false; }
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(email)) { setStepError("Please enter a valid email address."); return false; }
-      if (!phone.trim()) { setStepError("Please enter your phone number."); return false; }
+      const phoneError = validateBookingPhone(phone, countryCode);
+      if (phoneError) { setStepError(phoneError); return false; }
     }
     return true;
   };
@@ -1310,7 +1327,7 @@ function ReservationPageContent() {
                               <input
                                 type="tel"
                                 value={recipientPhone}
-                                onChange={(e) => { setRecipientPhone(e.target.value); setStepError(""); }}
+                                onChange={(e) => { setRecipientPhone(cleanPhoneInput(e.target.value)); setStepError(""); }}
                                 placeholder="Recipient phone"
                                 className="w-full min-h-11 px-3 py-2.5 border border-gray-200 rounded-lg text-base text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#C9A063]/20 focus:border-[#C9A063] transition-all"
                               />
@@ -1689,7 +1706,7 @@ function ReservationPageContent() {
                               className="flex items-center gap-1.5 min-h-11 px-3 py-2 bg-gray-50 border-r border-gray-200 rounded-l-lg hover:bg-gray-100 transition-colors"
                             >
                               <img
-                                src={`https://flagcdn.com/w40/${COUNTRY_CODES.find(c => c.code === countryCode)?.flagCode}.png`}
+                                src={`https://flagcdn.com/w40/${countryFlag}.png`}
                                 alt=""
                                 className="w-4 h-3 object-cover rounded-sm"
                               />
@@ -1704,6 +1721,8 @@ function ReservationPageContent() {
                                     type="button"
                                     onClick={() => {
                                       setCountryCode(country.code);
+                                      setCountryFlag(country.flagCode);
+                                      setStepError("");
                                       setCountryDropdownOpen(false);
                                     }}
                                     className="flex items-center gap-2.5 w-full min-h-11 px-3 py-2.5 hover:bg-gray-50 active:bg-gray-50 text-left"
@@ -1724,9 +1743,9 @@ function ReservationPageContent() {
                             <input
                               type="tel"
                               required
-                              placeholder="123-456-7890"
+                              placeholder={countryCode === "+1" ? "416-555-1234" : "Phone number"}
                               value={phone}
-                              onChange={(e) => { setPhone(e.target.value); setStepError(""); }}
+                              onChange={(e) => { setPhone(cleanPhoneInput(e.target.value)); setStepError(""); }}
                               className="w-full min-h-11 pl-9 pr-3 py-2.5 bg-transparent text-base text-gray-900 placeholder-gray-400 focus:outline-none"
                             />
                           </div>
@@ -1764,6 +1783,37 @@ function ReservationPageContent() {
                       )}
                       {!PAYMENTS_DISABLED && !paymentSuccess && (
                         <div className="bg-white rounded-xl border border-gray-200 p-3.5">
+                          <h3 className="text-[13px] font-semibold text-gray-900 mb-2">Trip profile</h3>
+                          <TripPurposeToggle value={tripPurpose} onChange={setTripPurpose} />
+                          <div className="mt-2.5 mb-3.5 pb-3.5 border-b border-gray-100">
+                            {tripPurpose === "BUSINESS" ? (
+                              <div className="space-y-2.5">
+                                <input
+                                  type="text"
+                                  aria-label="Company name"
+                                  placeholder="Company name *"
+                                  maxLength={120}
+                                  value={companyName}
+                                  onChange={(e) => setCompanyName(e.target.value)}
+                                  className="w-full min-h-11 px-3 py-2.5 border border-gray-200 rounded-lg text-base text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#C9A063]/20 focus:border-[#C9A063]"
+                                />
+                                <label className="flex items-start gap-2.5 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={companyCardConfirmed}
+                                    onChange={(e) => setCompanyCardConfirmed(e.target.checked)}
+                                    className="mt-0.5 w-5 h-5 rounded border-gray-300 text-[#C9A063] focus:ring-[#C9A063] flex-shrink-0"
+                                  />
+                                  <span className="text-[12px] text-gray-600 leading-snug">
+                                    I am paying with my company card *
+                                  </span>
+                                </label>
+                              </div>
+                            ) : (
+                              <p className="text-[12px] text-gray-500">Personal trip.</p>
+                            )}
+                          </div>
+
                           <h3 className="text-[13px] font-semibold text-gray-900 mb-0.5">Payment</h3>
                           <p className="text-[12px] text-gray-500 mb-3">
                             Choose how you&apos;d like to pay, then confirm your reservation.
@@ -1825,6 +1875,11 @@ function ReservationPageContent() {
                             </button>
                           </div>
 
+                          {!businessReady && (
+                            <p className="text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5 mb-3">
+                              Enter your company name and confirm the company card before paying.
+                            </p>
+                          )}
                           {!termsAccepted && (
                             <p className="text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5 mb-3">
                               Please accept the terms below before continuing.
@@ -1851,7 +1906,7 @@ function ReservationPageContent() {
                               gratuityPercent={gratuityPercent}
                               pickupLocation={pickupLocation}
                               email={email}
-                              disabled={!termsAccepted || !turnstileToken || emailSending}
+                              disabled={!termsAccepted || !turnstileToken || emailSending || !businessReady}
                               onCardComplete={setCardDetailsComplete}
                               metadata={paymentMetadata}
                               beforeSubmit={
@@ -1949,7 +2004,7 @@ function ReservationPageContent() {
                               <button
                                 type="button"
                                 onClick={confirmCashReservation}
-                                disabled={!termsAccepted || !turnstileToken || emailSending}
+                                disabled={!termsAccepted || !turnstileToken || emailSending || !businessReady}
                                 className="w-full min-h-12 flex items-center justify-center gap-2 bg-[#C9A063] text-white px-5 py-3.5 rounded-xl text-[15px] font-semibold hover:bg-[#B8935A] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm shadow-[#C9A063]/20"
                               >
                                 {emailSending ? (

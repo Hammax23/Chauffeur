@@ -329,6 +329,10 @@ type InvoiceRow = {
   pdfUrl: string | null;
   emailedAt: string | null;
   resendCount: number;
+  firstViewedAt: string | null;
+  lastViewedAt: string | null;
+  viewCount: number;
+  emailOpenedAt: string | null;
   createdAt: string;
   paid?: boolean;
   paymentHeld?: boolean;
@@ -439,7 +443,7 @@ function badge(status: string) {
           ? "bg-slate-50 text-slate-600 ring-slate-200"
           : "bg-amber-50 text-amber-900 ring-amber-200";
   return (
-    <span className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold ring-1 ${color}`}>
+    <span className={`inline-flex justify-center min-w-[68px] px-1.5 py-0.5 rounded-md text-[10px] font-semibold ring-1 ${color}`}>
       {s || "—"}
     </span>
   );
@@ -821,7 +825,7 @@ export default function AdminBillingPage() {
     void load();
   }, [load]);
 
-  async function postAction(body: Record<string, unknown>) {
+  async function postAction(body: Record<string, unknown>, successMessage = "Done") {
     setBusyId(String(body.invoiceId || body.action || "x"));
     setMessage("");
     try {
@@ -837,13 +841,31 @@ export default function AdminBillingPage() {
         return;
       }
 
-      setMessage("Done");
       await load();
+      setMessage(successMessage);
     } catch {
       setMessage("Network error");
     } finally {
       setBusyId(null);
     }
+  }
+
+  /** Lets the admin confirm or change the address before a copy goes out. */
+  function resendInvoice(inv: InvoiceRow) {
+    const entered = window.prompt(
+      `Send a copy of invoice ${inv.invoiceNumber} to:`,
+      inv.customerEmail
+    );
+    if (entered === null) return;
+    const toEmail = entered.trim();
+    if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(toEmail)) {
+      setMessage("Invoice not sent: enter one valid email address.");
+      return;
+    }
+    void postAction(
+      { action: "resend", invoiceId: inv.id, toEmail },
+      `Invoice ${inv.invoiceNumber} sent to ${toEmail}`
+    );
   }
 
   async function loadReservationIntoForm() {
@@ -1080,7 +1102,7 @@ export default function AdminBillingPage() {
       clientSecret: String(piJson.clientSecret),
     });
     setMessage(
-      `${opts.invoiceNumber} ready — collect payment below. No customer email until paid.`
+      `${opts.invoiceNumber} ready — collect payment below, or use Email to client to send the invoice with a pay button.`
     );
     await load();
   }
@@ -1600,6 +1622,30 @@ export default function AdminBillingPage() {
     }
   }
 
+  async function emailPaymentLink() {
+    if (!pendingCard) return;
+    const found = invoices.find((i) => i.id === pendingCard.invoiceId);
+    const entered = window.prompt(
+      `Email the payment link for ${pendingCard.invoiceNumber} to:`,
+      found?.customerEmail || standalone.customerEmails[0] || ""
+    );
+    if (entered === null) return;
+    const toEmail = entered.trim();
+    if (!toEmail) {
+      setMessage("Payment link not sent: enter an email address.");
+      return;
+    }
+    await postAction(
+      {
+        action: "email_payment_link",
+        invoiceId: pendingCard.invoiceId,
+        toEmail,
+        returnBaseUrl: window.location.origin,
+      },
+      `Payment link for ${pendingCard.invoiceNumber} emailed to ${toEmail}`
+    );
+  }
+
   async function copyPaymentLink() {
     if (!pendingCard?.paymentUrl) return;
     try {
@@ -1635,7 +1681,7 @@ export default function AdminBillingPage() {
             </h1>
             <p className="text-[14px] text-[#64748b]">
               Fill fields yourself or load a booking. Save as Draft anytime. Duplicate
-              from the list. Credit card → email only after payment.
+              from the list. Credit card → the paid invoice is emailed after payment.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -2781,7 +2827,7 @@ export default function AdminBillingPage() {
                       </button>
                       <p className="text-[11px] text-[#64748b] text-center leading-snug">
                         {isCardCollect
-                          ? "Draft = no email. Collect = email only after Stripe succeeds."
+                          ? "Draft = no email. Collect = the paid invoice is emailed after Stripe succeeds."
                           : "Draft = no email. Issue sends invoice email (if already paid)."}
                       </p>
                     </div>
@@ -2798,8 +2844,7 @@ export default function AdminBillingPage() {
                   Collect payment · {pendingCard.invoiceNumber}
                 </p>
                 <p className="text-xs text-gray-600 mt-0.5">
-                  {pendingCard.bookingId} · ${pendingCard.total.toFixed(2)} CAD — no
-                  customer invoice email until paid
+                  {pendingCard.bookingId} · ${pendingCard.total.toFixed(2)} CAD — the paid invoice is emailed after payment
                 </p>
               </div>
               <button
@@ -2826,6 +2871,15 @@ export default function AdminBillingPage() {
                 >
                   <Copy className="w-3.5 h-3.5" />
                   Copy
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === pendingCard.invoiceId}
+                  onClick={() => void emailPaymentLink()}
+                  className="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-[#C9A063] text-white hover:bg-[#B8935A] disabled:opacity-40"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  Email to client
                 </button>
                 <a
                   href={pendingCard.paymentUrl}
@@ -2960,34 +3014,35 @@ export default function AdminBillingPage() {
             <table className="w-full table-fixed text-sm">
               <thead className="bg-gray-50 text-left text-[11px] uppercase tracking-wide text-gray-500">
                 <tr>
-                  <th className="px-4 py-3 w-[16%]">Invoice</th>
-                  <th className="px-4 py-3 w-[11%]">Date</th>
-                  <th className="px-4 py-3 w-[16%]">Customer</th>
-                  <th className="px-4 py-3 w-[7%]">Total</th>
-                  <th className="px-4 py-3 w-[8%]">Status</th>
-                  <th className="px-4 py-3 w-[11%]">Sync</th>
-                  <th className="px-4 py-3 w-[31%]">Actions</th>
+                  <th className="px-3 py-3 w-[17%]">Invoice</th>
+                  <th className="px-3 py-3 w-[12%]">Date</th>
+                  <th className="px-3 py-3 w-[17%]">Customer</th>
+                  <th className="px-3 py-3 w-[9%]">Total</th>
+                  <th className="px-3 py-3 w-[9%]">Status</th>
+                  <th className="px-3 py-3 w-[13%]">Sync</th>
+                  <th className="px-3 py-3 w-[14%]">Actions</th>
+                  <th className="px-2 py-3 w-[9%] border-l border-gray-200 text-center">Delete</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {loading ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-gray-400">
+                    <td colSpan={8} className="px-4 py-8 text-center text-gray-400">
                       Loading…
                     </td>
                   </tr>
                 ) : invoices.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-gray-400">
+                    <td colSpan={8} className="px-4 py-8 text-center text-gray-400">
                       No invoices yet
                     </td>
                   </tr>
                 ) : (
                   invoices.map((inv) => (
                     <tr key={inv.id} className="hover:bg-gray-50/80 align-top">
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3">
                         <div className="font-semibold text-gray-900 flex items-center gap-1.5 flex-wrap break-words">
-                          <span className="break-all">{inv.invoiceNumber}</span>
+                          <span className="text-[13px] whitespace-nowrap">{inv.invoiceNumber}</span>
                           {(inv.isDraft ||
                             String(inv.status || "").toUpperCase() === "DRAFT") && (
                             <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wide bg-amber-50 text-amber-900 ring-1 ring-amber-200">
@@ -3004,14 +3059,14 @@ export default function AdminBillingPage() {
                           {inv.bookingId}
                         </div>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3">
                         {(() => {
                           const { date, time } = formatInvoiceCreatedAt(
                             inv.createdAt
                           );
                           return (
                             <>
-                              <div className="text-gray-900 font-medium tabular-nums leading-snug">
+                              <div className="text-[13px] text-gray-900 font-medium tabular-nums leading-snug whitespace-nowrap">
                                 {date}
                               </div>
                               {time ? (
@@ -3023,7 +3078,7 @@ export default function AdminBillingPage() {
                           );
                         })()}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3">
                         <div
                           className="text-gray-900 font-medium truncate"
                           title={inv.customerName}
@@ -3070,14 +3125,14 @@ export default function AdminBillingPage() {
                           );
                         })()}
                       </td>
-                      <td className="px-4 py-3 tabular-nums font-semibold text-gray-900">
+                      <td className="px-3 py-3 tabular-nums font-semibold text-gray-900">
                         ${Number(inv.total).toFixed(2)}
                       </td>
-                      <td className="px-4 py-3">{paymentStatusBadge(inv)}</td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3">{paymentStatusBadge(inv)}</td>
+                      <td className="px-3 py-3">
                         <div className="flex flex-col gap-1 items-start">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] font-semibold text-gray-400 w-7">
+                          <div className="flex items-center gap-1">
+                            <span className="text-[10px] font-semibold text-gray-400 w-6">
                               Em
                             </span>
                             {inv.isDraft ||
@@ -3085,27 +3140,63 @@ export default function AdminBillingPage() {
                               ? badge("DRAFT")
                               : badge(inv.emailStatus)}
                           </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] font-semibold text-gray-400 w-7">
+                          <div className="flex items-center gap-1">
+                            <span className="text-[10px] font-semibold text-gray-400 w-6">
                               QB
                             </span>
                             {badge(inv.qbSyncStatus)}
                           </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] font-semibold text-gray-400 w-7">
+                          <div className="flex items-center gap-1">
+                            <span className="text-[10px] font-semibold text-gray-400 w-6">
                               DB
                             </span>
                             {badge(inv.dropboxSyncStatus)}
                           </div>
+                          <div
+                            className="flex items-start gap-1"
+                            title={
+                              inv.firstViewedAt && inv.lastViewedAt
+                                ? `First viewed ${new Date(inv.firstViewedAt).toLocaleString()} · Last viewed ${new Date(inv.lastViewedAt).toLocaleString()}`
+                                : inv.emailOpenedAt
+                                  ? `Email first opened ${new Date(inv.emailOpenedAt).toLocaleString()}. Some mail apps open emails automatically.`
+                                  : "No open has been detected for the invoice email"
+                            }
+                          >
+                            <span className="text-[10px] font-semibold text-gray-400 w-6 leading-[19px]">
+                              View
+                            </span>
+                            {(() => {
+                              const clicks = inv.viewCount > 0 ? inv.lastViewedAt : null;
+                              const seenAt = clicks || inv.emailOpenedAt;
+                              return (
+                                <div className="flex flex-col items-center gap-0.5">
+                                  <span
+                                    className={`inline-flex justify-center min-w-[68px] whitespace-nowrap px-1.5 py-0.5 rounded-md text-[10px] font-semibold ring-1 ${
+                                      seenAt
+                                        ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
+                                        : "bg-slate-50 text-slate-500 ring-slate-200"
+                                    }`}
+                                  >
+                                    {clicks ? `VIEWED ${inv.viewCount}×` : seenAt ? "VIEWED" : "UNVIEWED"}
+                                  </span>
+                                  {seenAt ? (
+                                    <span className="text-[10px] tabular-nums whitespace-nowrap text-gray-500">
+                                      {new Date(seenAt).toLocaleDateString("en-CA")}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              );
+                            })()}
+                          </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
+                      <td className="px-3 py-3">
+                        <div className="flex flex-col gap-1.5 w-full max-w-[112px] whitespace-nowrap">
                           <a
                             href={`/api/admin/billing/invoices/${encodeURIComponent(inv.id)}/pdf`}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex shrink-0 items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#C9A063]/15 text-[#8B6914] ring-1 ring-[#C9A063]/35 hover:bg-[#C9A063]/25"
+                            className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-md text-xs font-semibold bg-[#C9A063]/15 text-[#8B6914] ring-1 ring-[#C9A063]/35 hover:bg-[#C9A063]/25"
                           >
                             <FileText className="w-3 h-3" />
                             PDF
@@ -3119,7 +3210,7 @@ export default function AdminBillingPage() {
                                 Boolean(pendingCard)
                               }
                               onClick={() => void loadInvoiceIntoForm(inv.id)}
-                              className="inline-flex shrink-0 items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-white text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50 disabled:opacity-40"
+                              className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-md text-xs font-semibold bg-white text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50 disabled:opacity-40"
                             >
                               <Pencil className="w-3 h-3" />
                               Edit
@@ -3136,7 +3227,7 @@ export default function AdminBillingPage() {
                                   total: Number(inv.total),
                                 })
                               }
-                              className="inline-flex shrink-0 items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100 disabled:opacity-40"
+                              className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100 disabled:opacity-40"
                             >
                               Collect
                             </button>
@@ -3144,10 +3235,8 @@ export default function AdminBillingPage() {
                             <button
                               type="button"
                               disabled={busyId === inv.id}
-                              onClick={() =>
-                                void postAction({ action: "resend", invoiceId: inv.id })
-                              }
-                              className="inline-flex shrink-0 items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 disabled:opacity-40"
+                              onClick={() => resendInvoice(inv)}
+                              className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-md text-xs font-semibold bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 disabled:opacity-40"
                             >
                               <Send className="w-3 h-3" />
                               Resend
@@ -3162,7 +3251,7 @@ export default function AdminBillingPage() {
                                 Boolean(pendingCard)
                               }
                               onClick={() => void duplicateInvoice(inv.id)}
-                              className="inline-flex shrink-0 items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 disabled:opacity-40"
+                              className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-md text-xs font-semibold bg-white text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 disabled:opacity-40"
                             >
                               <CopyPlus className="w-3 h-3" />
                               Duplicate
@@ -3181,7 +3270,7 @@ export default function AdminBillingPage() {
                                     type: "EMAIL",
                                   })
                                 }
-                                className="inline-flex shrink-0 items-center px-2.5 py-1.5 rounded-md text-xs font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50"
+                                className="inline-flex items-center justify-center px-2 py-1.5 rounded-md text-xs font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50"
                               >
                                 Retry email
                               </button>
@@ -3196,7 +3285,7 @@ export default function AdminBillingPage() {
                                   type: "QBO_SYNC",
                                 })
                               }
-                              className="inline-flex shrink-0 items-center px-2.5 py-1.5 rounded-md text-xs font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50"
+                              className="inline-flex items-center justify-center px-2 py-1.5 rounded-md text-xs font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50"
                             >
                               Retry QB
                             </button>
@@ -3211,33 +3300,36 @@ export default function AdminBillingPage() {
                                   type: "DROPBOX_SYNC",
                                 })
                               }
-                              className="inline-flex shrink-0 items-center px-2.5 py-1.5 rounded-md text-xs font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50"
+                              className="inline-flex items-center justify-center px-2 py-1.5 rounded-md text-xs font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50"
                             >
                               Retry Dropbox
                             </button>
                           )}
-                          <button
-                            type="button"
-                            disabled={busyId === inv.id}
-                            onClick={() => {
-                              if (
-                                !confirm(
-                                  `Delete invoice ${inv.invoiceNumber}?\n\nThis permanently removes it from Billing. This cannot be undone.`
-                                )
-                              ) {
-                                return;
-                              }
-                              void postAction({
-                                action: "delete_invoice",
-                                invoiceId: inv.id,
-                              });
-                            }}
-                            className="inline-flex shrink-0 items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50 disabled:opacity-40"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            Delete
-                          </button>
                         </div>
+                      </td>
+                      {/* Own column, away from everyday actions, to prevent accidental deletion. */}
+                      <td className="px-2 py-3 border-l border-gray-100 text-center">
+                        <button
+                          type="button"
+                          disabled={busyId === inv.id}
+                          onClick={() => {
+                            if (
+                              !confirm(
+                                `Delete invoice ${inv.invoiceNumber}?\n\nThis permanently removes it from Billing. This cannot be undone.`
+                              )
+                            ) {
+                              return;
+                            }
+                            void postAction({
+                              action: "delete_invoice",
+                              invoiceId: inv.id,
+                            });
+                          }}
+                          className="inline-flex shrink-0 items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50 disabled:opacity-40"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          Delete
+                        </button>
                       </td>
                     </tr>
                   ))

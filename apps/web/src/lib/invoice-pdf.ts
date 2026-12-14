@@ -20,6 +20,17 @@ import {
   moneyCadSigned,
   siteBaseUrl,
 } from "@/lib/invoice-format";
+import { readableParcelRequirements } from "@/lib/parcel";
+
+/** Five-pointed star as a shape: the PDF's built-in fonts have no ★ and print "&". */
+function drawStar(doc: PDFKit.PDFDocument, cx: number, cy: number, r: number): void {
+  const points: [number, number][] = Array.from({ length: 10 }, (_, i) => {
+    const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+    const radius = i % 2 ? r * 0.42 : r;
+    return [cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)];
+  });
+  doc.polygon(...points).fill("#1a1a1a");
+}
 
 async function loadLogoBuffer(): Promise<Buffer | null> {
   try {
@@ -172,8 +183,9 @@ export async function buildInvoicePdfBuffer(opts: {
 
     if (!isCredit) {
       doc.font("Helvetica").fontSize(8).fillColor("#1a1a1a");
-      doc.text(`★  Your safety and privacy is our top priority!`, leftX, y, {
-        width: pageWidth,
+      drawStar(doc, leftX + 3.5, y + 3.6, 4);
+      doc.fillColor("#1a1a1a").text("Your safety and privacy is our top priority!", leftX + 12, y, {
+        width: pageWidth - 12,
       });
       y = doc.y + 3;
       doc
@@ -275,6 +287,15 @@ export async function buildInvoicePdfBuffer(opts: {
       if (!guest.phone) y += 8;
     }
 
+    if (snapshot.customer.companyName) {
+      doc
+        .fillColor(slate)
+        .font("Helvetica")
+        .fontSize(7)
+        .text(clipText(snapshot.customer.companyName, 48), leftX, y, { width: colW - 6 });
+      y += 8;
+    }
+
     y += 4;
 
     // Trip / service — compact rows, never paginate
@@ -335,10 +356,12 @@ export async function buildInvoicePdfBuffer(opts: {
       tripRows.push({ label: "Flight note", value: String(trip.flightNote).trim() });
     }
     if (isMeaningfulTripDetail(trip?.specialRequirements)) {
-      tripRows.push({
-        label: "Special",
-        value: String(trip.specialRequirements).trim(),
-      });
+      // One row per line, so parcel details and typed requests are not run together.
+      readableParcelRequirements(String(trip.specialRequirements).trim())
+        .split("\n")
+        .filter((line) => line.trim())
+        .slice(0, 8)
+        .forEach((line, i) => tripRows.push({ label: i === 0 ? "Special" : "", value: line.trim() }));
     }
 
     if (tripRows.length > 0) {
@@ -355,7 +378,7 @@ export async function buildInvoicePdfBuffer(opts: {
       for (const row of tripRows) {
         const rowTop = y;
         const value = clipText(row.value, 95);
-        doc.fillColor(muted).text(`${row.label}:`, leftX, rowTop, {
+        doc.fillColor(muted).text(row.label ? `${row.label}:` : "", leftX, rowTop, {
           width: 72,
           lineBreak: false,
         });

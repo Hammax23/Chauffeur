@@ -17,6 +17,10 @@ model Reservation {
   email                   String
   phone                   String
   serviceType             String
+  /// PERSONAL | BUSINESS; null when not recorded.
+  tripPurpose             String?
+  /// Company paying for a BUSINESS trip.
+  companyName             String?
   vehicle                 String
   passengers              Int                  @default(1)
   childSeats              Int                  @default(0)
@@ -438,6 +442,12 @@ model Invoice {
   lastResentAt            DateTime?
   resentTo                String?
   resendCount             Int          @default(0)
+  /// Online invoice page views by the recipient.
+  firstViewedAt           DateTime?
+  lastViewedAt            DateTime?
+  viewCount               Int          @default(0)
+  /// First time the invoice email loaded its tracking image.
+  emailOpenedAt           DateTime?
   stripePaymentIntentId   String?
   stripeRefundId          String?
   createdByActor          String       @default("system")

@@ -53,6 +53,9 @@ import {
   isParcelServiceType,
   encodeParcelRequirements,
 } from "@/lib/parcel";
+import TripPurposeToggle from "@/components/TripPurposeToggle";
+import type { TripPurpose } from "@/lib/trip-purpose";
+import { cleanPhoneInput, validateBookingPhone, validateRecipientPhone } from "@/lib/booking-phone";
 
 const COUNTRY_CODES = [
   { code: "+1", label: "CA", name: "Canada" },
@@ -154,6 +157,8 @@ export default function CustomReservationForm() {
   const [lastName, setLastName] = useState("");
   const [emails, setEmails] = useState<string[]>([""]);
   const [phone, setPhone] = useState("");
+  const [tripPurpose, setTripPurpose] = useState<TripPurpose>("PERSONAL");
+  const [companyName, setCompanyName] = useState("");
   const [countryCode, setCountryCode] = useState(COUNTRY_CODES[0].code);
   const [specialRequirements, setSpecialRequirements] = useState("");
 
@@ -369,6 +374,11 @@ export default function CustomReservationForm() {
           setStepError("Please enter the recipient phone number.");
           return false;
         }
+        const recipientError = validateRecipientPhone(recipientPhone);
+        if (recipientError) {
+          setStepError(recipientError);
+          return false;
+        }
       }
     }
     if (step === 2) {
@@ -402,8 +412,13 @@ export default function CustomReservationForm() {
           return false;
         }
       }
-      if (!phone.trim()) {
-        setStepError("Please enter phone number.");
+      if (tripPurpose === "BUSINESS" && !companyName.trim()) {
+        setStepError("Please enter the company name.");
+        return false;
+      }
+      const phoneError = validateBookingPhone(phone, countryCode);
+      if (phoneError) {
+        setStepError(phoneError);
         return false;
       }
     }
@@ -474,6 +489,8 @@ export default function CustomReservationForm() {
           phone,
           phoneCode: countryCode,
           serviceType,
+          tripPurpose,
+          companyName,
           bookingMode,
           transferType: "oneWay",
           hourlyDuration: bookingMode === "hourly" ? hourlyDuration : undefined,
@@ -613,6 +630,8 @@ export default function CustomReservationForm() {
     setLastName("");
     setEmails([""]);
     setPhone("");
+    setTripPurpose("PERSONAL");
+    setCompanyName("");
     setSelectedVehicle("");
     setVehicleCategoryFilter("All");
     setExtraOptionsOpen(false);
@@ -1181,7 +1200,7 @@ export default function CustomReservationForm() {
                               type="tel"
                               value={recipientPhone}
                               onChange={(e) => {
-                                setRecipientPhone(e.target.value);
+                                setRecipientPhone(cleanPhoneInput(e.target.value));
                                 setStepError("");
                               }}
                               placeholder="Recipient phone"
@@ -1649,6 +1668,24 @@ export default function CustomReservationForm() {
                     </div>
                     <div>
                       <label className="block text-[11px] sm:text-[12px] font-semibold text-gray-500 uppercase tracking-wider mb-1">
+                        Trip Purpose
+                      </label>
+                      <TripPurposeToggle value={tripPurpose} onChange={setTripPurpose} />
+                      {tripPurpose === "BUSINESS" && (
+                        <input
+                          type="text"
+                          aria-label="Company name"
+                          placeholder="Company name *"
+                          maxLength={120}
+                          value={companyName}
+                          onChange={(e) => { setCompanyName(e.target.value); setStepError(""); }}
+                          className="mt-2 w-full min-h-11 px-3 py-2.5 border border-gray-200 rounded-lg text-base text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#C9A063]/20 focus:border-[#C9A063]"
+                        />
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] sm:text-[12px] font-semibold text-gray-500 uppercase tracking-wider mb-1">
                         Phone Number *
                       </label>
                       <div className="flex rounded-lg border border-gray-200 min-h-11 focus-within:border-[#C9A063] focus-within:ring-2 focus-within:ring-[#C9A063]/20">
@@ -1670,10 +1707,10 @@ export default function CustomReservationForm() {
                           />
                           <input
                             type="tel"
-                            placeholder="123-456-7890"
+                            placeholder={countryCode === "+1" ? "416-555-1234" : "Phone number"}
                             value={phone}
                             onChange={(e) => {
-                              setPhone(e.target.value);
+                              setPhone(cleanPhoneInput(e.target.value));
                               setStepError("");
                             }}
                             className="w-full min-h-11 pl-9 pr-3 py-2.5 bg-transparent text-base text-gray-900 placeholder-gray-400 focus:outline-none"

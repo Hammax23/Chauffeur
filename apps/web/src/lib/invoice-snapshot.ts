@@ -13,6 +13,8 @@ export type ReservationInvoiceSource = {
   email: string;
   phone: string;
   serviceType: string;
+  tripPurpose?: string | null;
+  companyName?: string | null;
   vehicle: string;
   serviceDate: string;
   serviceTime: string;
@@ -121,6 +123,8 @@ export function buildStandardFareSnapshot(
       name: guest,
       email: r.email || "",
       phone: r.phone || "",
+      companyName:
+        r.tripPurpose === "BUSINESS" ? String(r.companyName || "").trim() || undefined : undefined,
     },
     trip: {
       serviceType: r.serviceType || "Chauffeur",
@@ -255,6 +259,8 @@ export type StandaloneInvoiceInput = {
   customerName: string;
   customerEmail: string;
   customerPhone?: string;
+  /** Taken from the linked booking when it was a business trip. */
+  companyName?: string;
   /** Passenger being picked up (if different from billing customer / assistant). */
   pickupName?: string;
   pickupPhone?: string;
@@ -380,6 +386,7 @@ export function buildStandaloneSnapshot(
       name: String(input.customerName || "").trim() || "Guest",
       email: String(input.customerEmail || "").trim().toLowerCase(),
       phone: String(input.customerPhone || "").trim(),
+      companyName: String(input.companyName || "").trim() || undefined,
     },
     trip: {
       serviceType: String(input.serviceType || "").trim() || "Manual billing",

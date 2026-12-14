@@ -8,6 +8,7 @@ import TopNav from "@/components/TopNav";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import Turnstile from "@/components/Turnstile";
+import { cleanPhoneInput, validateBookingPhone } from "@/lib/booking-phone";
 import PlacesAutocomplete from "@/components/PlacesAutocomplete";
 import { GoogleMapsProvider } from "@/components/GoogleMapsProvider";
 import DatePicker from "react-datepicker";
@@ -153,6 +154,12 @@ function QuotePageContent() {
       !pickupDateTime
     ) {
       setSubmitError("Please fill in all required fields.");
+      return;
+    }
+
+    const phoneError = validateBookingPhone(phone, countryCode);
+    if (phoneError) {
+      setSubmitError(phoneError);
       return;
     }
 
@@ -357,7 +364,7 @@ function QuotePageContent() {
                       inputMode="tel"
                       required
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
+                      onChange={(e) => setPhone(cleanPhoneInput(e.target.value))}
                       className="w-full px-4 py-3 pr-11 border-0 bg-transparent focus:ring-0 focus:outline-none text-[15px] text-gray-900 placeholder-gray-400"
                     />
                     <Phone className="absolute right-3 w-5 h-5 text-gray-400 pointer-events-none" strokeWidth={1.5} />

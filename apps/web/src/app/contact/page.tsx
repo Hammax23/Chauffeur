@@ -20,6 +20,7 @@ import TopNav from "@/components/TopNav";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import Turnstile from "@/components/Turnstile";
+import { cleanPhoneInput, validateBookingPhone } from "@/lib/booking-phone";
 
 const contactCards = [
   {
@@ -132,6 +133,12 @@ export default function ContactPage() {
 
     if (!fullName.trim() || !email.trim() || !phone.trim()) {
       setSubmitError("Please fill in all required fields.");
+      return;
+    }
+
+    const phoneError = validateBookingPhone(phone, countryCode);
+    if (phoneError) {
+      setSubmitError(phoneError);
       return;
     }
 
@@ -404,7 +411,7 @@ export default function ContactPage() {
                             inputMode="tel"
                             required
                             value={phone}
-                            onChange={(e) => setPhone(e.target.value)}
+                            onChange={(e) => setPhone(cleanPhoneInput(e.target.value))}
                             className="w-full px-4 py-3 pr-11 border-0 bg-transparent focus:ring-0 focus:outline-none text-[15px] text-gray-800 placeholder-gray-400"
                           />
                           <Phone

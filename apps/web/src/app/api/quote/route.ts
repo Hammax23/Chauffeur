@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sanitizeInput, sanitizeArray, isValidEmail } from "@/lib/sanitize";
+import { cleanText, cleanTextArray, isValidEmail } from "@/lib/sanitize";
+import { validateBookingPhone } from "@/lib/booking-phone";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { verifyTurnstile } from "@/lib/turnstile";
 import prisma from "@/lib/prisma";
@@ -54,18 +55,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: turnstileResult.error }, { status: 403 });
     }
 
-    const passengerName = sanitizeInput(body.passengerName);
-    const passengers = sanitizeInput(body.passengers);
-    const phone = sanitizeInput(body.phone);
-    const phoneCode = sanitizeInput(body.phoneCode) || "+1";
-    const email = sanitizeInput(body.email);
-    const serviceType = sanitizeInput(body.serviceType);
-    const vehicleType = sanitizeInput(body.vehicleType);
-    const pickupLocation = sanitizeInput(body.pickupLocation);
-    const dropoffLocation = sanitizeInput(body.dropoffLocation);
-    const pickupTime = sanitizeInput(body.pickupTime);
-    const additionalNotes = sanitizeInput(body.additionalNotes);
-    const stops = sanitizeArray(body.stops);
+    const passengerName = cleanText(body.passengerName);
+    const passengers = cleanText(body.passengers);
+    const phone = cleanText(body.phone);
+    const phoneCode = cleanText(body.phoneCode) || "+1";
+    const email = cleanText(body.email);
+    const serviceType = cleanText(body.serviceType);
+    const vehicleType = cleanText(body.vehicleType);
+    const pickupLocation = cleanText(body.pickupLocation);
+    const dropoffLocation = cleanText(body.dropoffLocation);
+    const pickupTime = cleanText(body.pickupTime);
+    const additionalNotes = cleanText(body.additionalNotes);
+    const stops = cleanTextArray(body.stops);
 
     if (
       !passengerName ||
@@ -79,6 +80,11 @@ export async function POST(request: NextRequest) {
       !pickupTime
     ) {
       return NextResponse.json({ error: "Please fill in all required fields" }, { status: 400 });
+    }
+
+    const phoneError = validateBookingPhone(phone, phoneCode);
+    if (phoneError) {
+      return NextResponse.json({ error: phoneError }, { status: 400 });
     }
 
     if (!isValidEmail(email)) {

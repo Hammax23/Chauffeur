@@ -34,6 +34,21 @@ export function sanitizeInput(value: unknown): string {
 }
 
 /**
+ * Customer text to be saved as typed: trims and drops control characters.
+ * It is NOT escaped, so whatever builds HTML with it must escape it.
+ */
+export function cleanText(value: unknown): string {
+  if (typeof value === "number") return String(value);
+  if (typeof value !== "string") return "";
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim();
+}
+
+export function cleanTextArray(arr: unknown): string[] {
+  if (!Array.isArray(arr)) return [];
+  return arr.map((item) => cleanText(item)).filter((s) => s.length > 0);
+}
+
+/**
  * Sanitizes an array of strings.
  */
 export function sanitizeArray(arr: unknown): string[] {

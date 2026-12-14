@@ -7,6 +7,7 @@ import {
   issueStandaloneInvoice,
   processInvoiceJobs,
   resendInvoiceEmail,
+  sendInvoiceWithPayLink,
   retryInvoiceJob,
   saveStandaloneDraft,
 } from "@/lib/invoice-engine";
@@ -154,6 +155,10 @@ export async function GET(req: NextRequest) {
         pdfUrl: true,
         emailedAt: true,
         resendCount: true,
+        firstViewedAt: true,
+        lastViewedAt: true,
+        viewCount: true,
+        emailOpenedAt: true,
         createdAt: true,
         snapshotJson: true,
       },
@@ -221,6 +226,9 @@ export async function GET(req: NextRequest) {
         customerPhone: customerPhone || null,
         createdAt: i.createdAt.toISOString(),
         emailedAt: i.emailedAt?.toISOString() || null,
+        firstViewedAt: i.firstViewedAt?.toISOString() || null,
+        lastViewedAt: i.lastViewedAt?.toISOString() || null,
+        emailOpenedAt: i.emailOpenedAt?.toISOString() || null,
       };
     }),
   });
@@ -545,6 +553,52 @@ export async function POST(req: NextRequest) {
       success: true,
       invoice: snapshotToFormPayload(inv, snap),
     });
+  }
+
+  if (action === "email_payment_link") {
+    const invoiceId = String(body.invoiceId || "");
+    const inv = await prisma.invoice.findUnique({ where: { id: invoiceId } });
+    if (!inv) {
+      return NextResponse.json({ success: false, error: "Invoice not found" }, { status: 404 });
+    }
+    const toEmail = String(body.toEmail || inv.customerEmail.split(",")[0]).trim().toLowerCase();
+    if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(toEmail)) {
+      return NextResponse.json({ success: false, error: "Valid email required" }, { status: 400 });
+    }
+    try {
+      // Always a fresh link built here: never email a URL supplied by the browser.
+      const link = await createManualInvoicePaymentLink({
+        invoiceId,
+        returnBaseUrl: body.returnBaseUrl,
+        actor: gate.auth.actor,
+        adminId: gate.auth.adminId,
+      });
+      const sent = await sendInvoiceWithPayLink({ invoiceId, toEmail, payUrl: link.url });
+      if (!sent) {
+        return NextResponse.json(
+          { success: false, error: "Email could not be sent. Check the mail settings, or copy the link instead." },
+          { status: 502 }
+        );
+      }
+      await prisma.billingAuditLog
+        .create({
+          data: {
+            actor: gate.auth.actor,
+            adminId: gate.auth.adminId || null,
+            action: "INVOICE_PAYMENT_LINK_EMAILED",
+            invoiceId,
+            bookingId: inv.bookingId,
+            metaJson: JSON.stringify({ to: toEmail }),
+          },
+        })
+        .catch((e) => console.error("[billing] payment link audit", e));
+      return NextResponse.json({ success: true, to: toEmail });
+    } catch (e) {
+      return NextResponse.json(
+        { success: false, error: e instanceof Error ? e.message : "Link failed" },
+        { status: 400 }
+      );
+    }
   }
 
   if (action === "create_payment_link") {

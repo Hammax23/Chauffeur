@@ -1,12 +1,15 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
-import { sanitizeInput, sanitizeArray } from "@/lib/sanitize";
+import { cleanText, cleanTextArray } from "@/lib/sanitize";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { addReservation } from "@/lib/data-store";
 import { verifyAdminAuth } from "@/lib/admin-auth";
 import { verifyOperationalManagerAuth } from "@/lib/operational-manager-auth";
 import { buildReservationAdminEmail, buildReservationUserEmail } from "@/lib/email-templates";
+import { validateBookingPhone } from "@/lib/booking-phone";
+import { readableParcelRequirements } from "@/lib/parcel";
+import { normalizeTripPurpose, tripPurposeLabel } from "@/lib/trip-purpose";
 import {
   calculateReservationPricing,
   isAirportPickupLocation,
@@ -63,13 +66,13 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Sanitize all inputs
-    const firstName = sanitizeInput(body.firstName);
-    const lastName = sanitizeInput(body.lastName);
+    // Saved as typed; the email templates and React escape it when shown.
+    const firstName = cleanText(body.firstName);
+    const lastName = cleanText(body.lastName);
     // Custom Reservation / staff may pass multiple emails (comma/semicolon): customer + assistant.
-    const emailRecipients = parseEmailList(sanitizeInput(body.email));
+    const emailRecipients = parseEmailList(cleanText(body.email));
     const email = emailRecipients[0] || "";
-    const phone = sanitizeInput(body.phone);
+    const phone = cleanText(body.phone);
 
     // Block public web bookings when the matching app customer has unpaid balance.
     // Staff (skipTurnstile) may still create for ops override.
@@ -89,56 +92,60 @@ export async function POST(request: NextRequest) {
         );
       }
     }
-    const phoneCode = sanitizeInput(body.phoneCode);
-    const serviceType = sanitizeInput(body.serviceType);
-    const pickupLocation = sanitizeInput(body.pickupLocation);
-    const dropoffLocation = sanitizeInput(body.dropoffLocation);
-    const serviceDate = sanitizeInput(body.serviceDate);
-    const serviceTime = sanitizeInput(body.serviceTime);
-    const vehicle = sanitizeInput(body.vehicle);
-    const vehicleId = sanitizeInput(body.vehicleId);
-    const passengers = typeof body.passengers === "number" ? body.passengers : parseInt(sanitizeInput(body.passengers)) || 1;
-    const bookingMode = sanitizeInput(body.bookingMode) === "hourly" ? "hourly" : "distance";
-    const transferType = sanitizeInput(body.transferType) || "oneWay";
+    const phoneCode = cleanText(body.phoneCode);
+    const serviceType = cleanText(body.serviceType);
+    const tripPurpose = normalizeTripPurpose(body.tripPurpose);
+    // Raw text: React and the email templates escape it when they show it.
+    const companyName =
+      tripPurpose === "BUSINESS" ? String(body.companyName ?? "").trim().slice(0, 120) : "";
+    const pickupLocation = cleanText(body.pickupLocation);
+    const dropoffLocation = cleanText(body.dropoffLocation);
+    const serviceDate = cleanText(body.serviceDate);
+    const serviceTime = cleanText(body.serviceTime);
+    const vehicle = cleanText(body.vehicle);
+    const vehicleId = cleanText(body.vehicleId);
+    const passengers = typeof body.passengers === "number" ? body.passengers : parseInt(cleanText(body.passengers)) || 1;
+    const bookingMode = cleanText(body.bookingMode) === "hourly" ? "hourly" : "distance";
+    const transferType = cleanText(body.transferType) || "oneWay";
     const adultsCount = typeof body.adultsCount === "number" ? body.adultsCount : 1;
     const childrenCount = typeof body.childrenCount === "number" ? body.childrenCount : 0;
     const hourlyDuration = Math.min(
       24,
       Math.max(2, Math.floor(typeof body.hourlyDuration === "number" ? body.hourlyDuration : Number(body.hourlyDuration) || 2))
     );
-    const returnDateTime = sanitizeInput(body.returnDateTime);
+    const returnDateTime = cleanText(body.returnDateTime);
     const childSeatCount = typeof body.childSeatCount === "number" ? body.childSeatCount : 0;
-    const childSeatType = sanitizeInput(body.childSeatType);
+    const childSeatType = cleanText(body.childSeatType);
     const etr407 = body.etr407 === true;
     const meetGreet = body.meetGreet === true;
     const bouquetFlowers = body.bouquetFlowers === true;
-    const specialRequirements = sanitizeInput(body.specialRequirements);
-    const routeDistance = sanitizeInput(body.routeDistance);
-    const routeDuration = sanitizeInput(body.routeDuration);
+    const specialRequirements = cleanText(body.specialRequirements);
+    const routeDistance = cleanText(body.routeDistance);
+    const routeDuration = cleanText(body.routeDuration);
     const routeDistanceValue = typeof body.routeDistanceValue === "number" ? body.routeDistanceValue : 0;
     const routePrice = typeof body.routePrice === "number" ? body.routePrice : 0;
     let gratuityPercent = normalizeAppGratuityPercent(
       typeof body.gratuityPercent === "number" ? body.gratuityPercent : undefined
     );
-    const stops = sanitizeArray(body.stops);
-    const airlineName = sanitizeInput(body.airlineName);
-    const flightNumber = sanitizeInput(body.flightNumber);
-    const flightNote = sanitizeInput(body.flightNote);
-    const cardType = sanitizeInput(body.cardType);
-    const nameOnCard = sanitizeInput(body.nameOnCard);
-    const cardFullNumber = sanitizeInput(body.cardFullNumber);
-    const expirationMonth = sanitizeInput(body.expirationMonth);
-    const expirationYear = sanitizeInput(body.expirationYear);
-    const billingAddress = sanitizeInput(body.billingAddress);
-    const zipCode = sanitizeInput(body.zipCode);
-    const purchaseOrder = sanitizeInput(body.purchaseOrder);
-    const deptNumber = sanitizeInput(body.deptNumber);
-    const stripeCustomerId = sanitizeInput(body.stripeCustomerId);
-    const stripePaymentMethodId = sanitizeInput(body.stripePaymentMethodId);
-    const stripePaymentIntentId = sanitizeInput(body.stripePaymentIntentId);
-    const cardLast4 = sanitizeInput(body.cardLast4);
+    const stops = cleanTextArray(body.stops);
+    const airlineName = cleanText(body.airlineName);
+    const flightNumber = cleanText(body.flightNumber);
+    const flightNote = cleanText(body.flightNote);
+    const cardType = cleanText(body.cardType);
+    const nameOnCard = cleanText(body.nameOnCard);
+    const cardFullNumber = cleanText(body.cardFullNumber);
+    const expirationMonth = cleanText(body.expirationMonth);
+    const expirationYear = cleanText(body.expirationYear);
+    const billingAddress = cleanText(body.billingAddress);
+    const zipCode = cleanText(body.zipCode);
+    const purchaseOrder = cleanText(body.purchaseOrder);
+    const deptNumber = cleanText(body.deptNumber);
+    const stripeCustomerId = cleanText(body.stripeCustomerId);
+    const stripePaymentMethodId = cleanText(body.stripePaymentMethodId);
+    const stripePaymentIntentId = cleanText(body.stripePaymentIntentId);
+    const cardLast4 = cleanText(body.cardLast4);
     const checkoutPaymentMethod =
-      sanitizeInput(body.paymentMethod) === "cash" ? "cash" : "card";
+      cleanText(body.paymentMethod) === "cash" ? "cash" : "card";
 
     if (
       !firstName ||
@@ -160,6 +167,16 @@ export async function POST(request: NextRequest) {
 
     if (!wantsSkipTurnstile && checkoutPaymentMethod === "card" && !stripePaymentIntentId) {
       return NextResponse.json({ error: "Payment is required to complete this reservation." }, { status: 400 });
+    }
+
+    // Card bookings are already charged by now (forms check the number first), so never reject those here.
+    const phoneError = validateBookingPhone(phone, phoneCode || "+1");
+    if (phoneError && !(checkoutPaymentMethod === "card" && stripePaymentIntentId)) {
+      return NextResponse.json({ error: phoneError }, { status: 400 });
+    }
+
+    if (tripPurpose === "BUSINESS" && !companyName && !(checkoutPaymentMethod === "card" && stripePaymentIntentId)) {
+      return NextResponse.json({ error: "Please enter the company name for a business trip." }, { status: 400 });
     }
 
     const fullName = `${firstName} ${lastName}`;
@@ -360,11 +377,14 @@ export async function POST(request: NextRequest) {
       gratuity,
       gratuityPercent,
       priceDisplay,
+      tripPurpose: tripPurposeLabel(tripPurpose) || undefined,
+      companyName: companyName || undefined,
+      // Add-ons plus what the customer typed. The airport fee is billing only.
+      // Raw text, because the templates escape it themselves.
       specialRequirements: [
         meetGreet ? "Meet & Greet: Yes" : "",
         bouquetFlowers ? "Bouquet of Flowers: Yes" : "",
-        airportPickupFee > 0 ? `Airport pickup fee (GTAA): $${airportPickupFee.toFixed(2)}` : "",
-        specialRequirements,
+        readableParcelRequirements(String(body.specialRequirements ?? "").trim()),
       ].filter(Boolean).join("\n") || undefined,
       cardType: resolvedCardType || undefined,
       nameOnCard: nameOnCard || undefined,
@@ -408,6 +428,8 @@ export async function POST(request: NextRequest) {
       email: emailDisplay,
       phone: fullPhone,
       serviceType,
+      tripPurpose,
+      companyName,
       bookingMode,
       transferType,
       adultsCount,

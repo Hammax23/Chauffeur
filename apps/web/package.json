@@ -35,6 +35,7 @@
     "isomorphic-dompurify": "^3.18.0",
     "jose": "^6.2.3",
     "jsonwebtoken": "^9.0.3",
+    "libphonenumber-js": "^1.13.18",
     "lucide-react": "^0.563.0",
     "next": "^15.0.0",
     "next-swagger-doc": "^0.4.1",
