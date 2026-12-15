@@ -1,4 +1,4 @@
-import { fleetData } from "@/data/fleet";
+import { fleetData, RESERVATION_EXCLUDED_VEHICLE_IDS } from "@/data/fleet";
 
 /**
  * Website fleet list in the same order and with the same names as the
@@ -19,6 +19,15 @@ export const APP_CATEGORIES: { id: string; title: string; subtitle: string; from
   { id: "exec-sprinter-van-14", title: "Executive Sprinter", subtitle: "Group van for up to 14.", from: "sprinter-van" },
   { id: "exec-cadillac-escalade", title: "Executive Cadillac Escalade", subtitle: "Escalade with top-rated executive chauffeurs.", from: "exec-cadillac-escalade" },
 ];
+
+/** Same display titles as mobile `TIER_DISPLAY_TITLES`. */
+export function appTierTitle(tierId: string, fallback = ""): string {
+  return APP_CATEGORIES.find((c) => c.id === tierId)?.title || fallback || tierId;
+}
+
+export function appTierSubtitle(tierId: string, fallback = ""): string {
+  return APP_CATEGORIES.find((c) => c.id === tierId)?.subtitle || fallback;
+}
 
 type Base = { id: string; name: string; description?: string };
 
@@ -44,6 +53,15 @@ export const APP_TIER_ID_BY_VEHICLE: Record<string, string> = {
 export const vehicleIdForTier = (tierId: string) =>
   Object.entries(APP_TIER_ID_BY_VEHICLE).find(([, t]) => t === tierId)?.[0] ?? tierId;
 export const appTierId = (vehicleId: string) => APP_TIER_ID_BY_VEHICLE[vehicleId] ?? vehicleId;
+
+/** Reservation URL for a marketing fleet card (skips excluded vehicles like Sprinter). */
+export function reservationHrefForTier(tierId: string): string {
+  const id = vehicleIdForTier(tierId);
+  if (RESERVATION_EXCLUDED_VEHICLE_IDS.has(id) || RESERVATION_EXCLUDED_VEHICLE_IDS.has(tierId)) {
+    return "/reservation";
+  }
+  return `/reservation?vehicleId=${encodeURIComponent(id)}`;
+}
 
 /** Real vehicle id -> app tier title (same mapping the mobile app uses). */
 const APP_NAME_BY_VEHICLE: Record<string, string> = {

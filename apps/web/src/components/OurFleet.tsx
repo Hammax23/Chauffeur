@@ -2,7 +2,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Users, Briefcase, ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
-import { fleetDisplayName, CODE_ONLY_VEHICLE_IDS, siteVehicleName } from "@/data/fleet";
+import { appTierTitle, reservationHrefForTier } from "@/lib/fleet-tiers";
 
 interface FleetVehicle {
   id: string;
@@ -21,19 +21,37 @@ const OurFleet = () => {
   const [fleetData, setFleetData] = useState<FleetVehicle[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Fetch fleet data from API
+  // Same catalog as the mobile app
   useEffect(() => {
-    fetch("/api/fleet")
+    fetch("/api/app-fleet")
       .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.vehicles) {
+      .then(
+        (data: {
+          success?: boolean;
+          vehicles?: Array<{
+            tierId: string;
+            title: string;
+            description: string;
+            imageUrl: string;
+            seating: string;
+            luggage: string;
+            category: string;
+          }>;
+        }) => {
+          if (!data.success || !data.vehicles) return;
           setFleetData(
-            data.vehicles
-              .filter((v: { id: string }) => !CODE_ONLY_VEHICLE_IDS.includes(v.id))
-              .map((v: { id: string; name: string }) => ({ ...v, name: siteVehicleName(v.id, v.name) }))
+            data.vehicles.map((v) => ({
+              id: v.tierId,
+              name: appTierTitle(v.tierId, v.title),
+              description: v.description,
+              imageUrl: v.imageUrl,
+              seating: v.seating,
+              luggage: v.luggage,
+              category: v.category,
+            }))
           );
         }
-      })
+      )
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
@@ -119,7 +137,7 @@ const OurFleet = () => {
                 >
                   {/* Card Header */}
                   <div className="p-6 pb-4">
-                    <h3 className="text-lg font-bold text-gray-900 mb-2">{fleetDisplayName(vehicle.name)}</h3>
+                    <h3 className="text-lg font-bold text-gray-900 mb-2">{vehicle.name}</h3>
                     <p className="text-sm text-gray-500 leading-relaxed min-h-[40px]">
                       {vehicle.description}
                     </p>
@@ -128,10 +146,11 @@ const OurFleet = () => {
                   {/* Vehicle Image */}
                   <div className="px-6 pb-4">
                     <div className="bg-gradient-to-br from-gray-50 to-gray-100/50 rounded-md overflow-hidden aspect-[4/3]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={vehicle.imageUrl}
-                        alt={fleetDisplayName(vehicle.name)}
-                        className="w-full h-full object-cover mix-blend-multiply"
+                        alt={vehicle.name}
+                        className="w-full h-full object-contain"
                       />
                     </div>
                   </div>
@@ -148,7 +167,7 @@ const OurFleet = () => {
                         <span className="text-sm font-normal text-gray-900">Luggage {getLuggage(vehicle.luggage)}</span>
                       </div>
                     </div>
-                    <Link href="/reservation" className="relative flex items-center gap-2 px-4 py-2 bg-black text-white rounded-full text-sm font-medium hover:bg-gray-800 transition-all group overflow-hidden">
+                    <Link href={reservationHrefForTier(vehicle.id)} className="relative flex items-center gap-2 px-4 py-2 bg-black text-white rounded-full text-sm font-medium hover:bg-gray-800 transition-all group overflow-hidden">
                       <span className="absolute inset-0 shimmer-effect"></span>
                       <span className="relative z-10">Book Now</span>
                       <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform relative z-10" strokeWidth={2.5} />

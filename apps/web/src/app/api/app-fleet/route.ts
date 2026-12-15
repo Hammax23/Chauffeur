@@ -124,6 +124,16 @@ export async function GET(request: NextRequest) {
       }))
       .filter((v) => v.imageUrl && hasPricedVehicle(v));
 
+    // Same as getPublicAppFleet: never return an empty list when seed fallback exists.
+    if (vehicles.length === 0) {
+      return NextResponse.json({
+        success: true,
+        vehicles: staticFallback(base),
+        pricing,
+        source: "static",
+      });
+    }
+
     return NextResponse.json({ success: true, vehicles, pricing, source: "db" });
   } catch (error) {
     console.error("[AppFleet public GET]", error);

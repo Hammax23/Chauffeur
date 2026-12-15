@@ -3,12 +3,14 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Users, Briefcase } from "lucide-react";
-import { fleetData as siteFleet, fleetDisplayName, CODE_ONLY_VEHICLE_IDS, siteVehicleName } from "@/data/fleet";
-import { vehicleIdForTier } from "@/lib/fleet-tiers";
+import { APP_FLEET_SEED } from "@/data/app-fleet-seed";
+import { fleetData as siteFleet } from "@/data/fleet";
+import { appTierSubtitle, appTierTitle, reservationHrefForTier } from "@/lib/fleet-tiers";
 
-interface FleetVehicle {
-  id: string;
-  name: string;
+interface FleetCard {
+  tierId: string;
+  title: string;
+  subtitle: string;
   category: string;
   imageUrl: string;
   seating: string;
@@ -19,7 +21,7 @@ const GAP = 20;
 const AUTO_MS = 4000;
 
 const DiscoverFleet = () => {
-  const [fleetData, setFleetData] = useState<FleetVehicle[]>([]);
+  const [fleetData, setFleetData] = useState<FleetCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
@@ -35,41 +37,55 @@ const DiscoverFleet = () => {
   });
 
   useEffect(() => {
-    // Home page shows the same vehicles, order, names and photos as the app's home fleet.
-    type AppTier = { tierId: string; title: string; category: string; imageUrl: string; seating: string; luggage: string };
-    const loadWebsiteFleet = () =>
-      fetch("/api/fleet")
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.success && data.vehicles) {
-            setFleetData(
-              data.vehicles
-                .filter((v: { id: string }) => !CODE_ONLY_VEHICLE_IDS.includes(v.id))
-                .map((v: { id: string; name: string }) => ({ ...v, name: siteVehicleName(v.id, v.name) }))
-            );
-          }
-        });
+    // Same catalog as the mobile app Select Vehicle: GET /api/app-fleet
+    type AppTier = {
+      tierId: string;
+      title: string;
+      subtitle?: string;
+      category: string;
+      imageUrl: string;
+      seating: string;
+      luggage: string;
+    };
+
+    const fromSeed = (): FleetCard[] => {
+      const byId = new Map(siteFleet.map((v) => [v.id, v]));
+      return APP_FLEET_SEED.filter((s) => s.showOnHome)
+        .map((s) => {
+          const rep = byId.get(s.imageFromVehicleId);
+          return {
+            tierId: s.tierId,
+            title: appTierTitle(s.tierId, s.title),
+            subtitle: appTierSubtitle(s.tierId, s.subtitle),
+            category: s.category,
+            imageUrl: rep?.image || "",
+            seating: s.seating,
+            luggage: s.luggage,
+          };
+        })
+        .filter((v) => v.imageUrl);
+    };
+
     fetch("/api/app-fleet?home=1")
       .then((res) => res.json())
       .then((data: { success?: boolean; vehicles?: AppTier[] }) => {
-        if (!data?.success || !Array.isArray(data.vehicles) || data.vehicles.length === 0) return loadWebsiteFleet();
+        if (!data?.success || !Array.isArray(data.vehicles) || data.vehicles.length === 0) {
+          setFleetData(fromSeed());
+          return;
+        }
         setFleetData(
-          data.vehicles.map((t) => {
-            const id = vehicleIdForTier(t.tierId);
-            const site = siteFleet.find((v) => v.id === id);
-            return {
-              id,
-              name: t.title,
-              category: t.category,
-              imageUrl: t.imageUrl,
-              // Same wording as the website fleet, e.g. "6 maximum, 5 comfortable".
-              seating: site?.seating || t.seating,
-              luggage: site?.luggage || t.luggage,
-            };
-          })
+          data.vehicles.map((t) => ({
+            tierId: t.tierId,
+            title: appTierTitle(t.tierId, t.title),
+            subtitle: appTierSubtitle(t.tierId, t.subtitle || ""),
+            category: t.category,
+            imageUrl: t.imageUrl,
+            seating: t.seating,
+            luggage: t.luggage,
+          }))
         );
       })
-      .catch(() => loadWebsiteFleet().catch(() => {}))
+      .catch(() => setFleetData(fromSeed()))
       .finally(() => setLoading(false));
   }, []);
 
@@ -99,7 +115,6 @@ const DiscoverFleet = () => {
     el.addEventListener("scroll", syncControls, { passive: true });
     const ro = new ResizeObserver(() => syncControls());
     ro.observe(el);
-    // Recheck after images load (scrollWidth changes)
     const imgs = el.querySelectorAll("img");
     imgs.forEach((img) => {
       if (!img.complete) img.addEventListener("load", syncControls);
@@ -148,18 +163,15 @@ const DiscoverFleet = () => {
     el.scrollBy({ left: -step, behavior: "smooth" });
   }, [getStep]);
 
-  // Autoplay
   useEffect(() => {
     if (paused || loading || fleetData.length < 2) return;
     const id = window.setInterval(goNext, AUTO_MS);
     return () => window.clearInterval(id);
   }, [paused, loading, fleetData.length, goNext]);
 
-  // Pointer drag
   const onPointerDown = (e: React.PointerEvent) => {
     const el = viewportRef.current;
     if (!el) return;
-    // Don't start drag from buttons
     if ((e.target as HTMLElement).closest("button")) return;
     dragRef.current = {
       startX: e.clientX,
@@ -208,7 +220,6 @@ const DiscoverFleet = () => {
 
   const dotCount = (() => {
     if (fleetData.length === 0) return 0;
-    // Approx: one dot per scroll step
     const el = viewportRef.current;
     if (!el) return fleetData.length;
     const step = getStep();
@@ -239,7 +250,8 @@ const DiscoverFleet = () => {
             Discover Our Luxury Fleet
           </h2>
           <p className="text-gray-600 text-sm sm:text-base md:text-lg font-light tracking-wide max-w-4xl mx-auto">
-            Choose the perfect vehicle for your airport transfer, corporate journey, wedding, or private travel. SARJ Worldwide&apos;s fleet includes luxury sedans, SUVs, sprinter vans, and limousines suited to different group sizes, luggage needs, and travel styles. Explore our <strong className="font-semibold text-gray-700">luxury fleet</strong> and enjoy a comfortable, door-to-door chauffeur experience across Canada.
+            Choose the perfect vehicle for your airport transfer, corporate journey, wedding, or private travel. SARJ Worldwide&apos;s fleet includes luxury sedans, SUVs, sprinter vans, and limousines suited to different group sizes, luggage needs, and travel styles. Explore our{" "}
+            <strong className="font-semibold text-gray-700">luxury fleet</strong> and enjoy a comfortable, door-to-door chauffeur experience across Canada.
           </p>
         </div>
 
@@ -281,70 +293,73 @@ const DiscoverFleet = () => {
             onPointerCancel={onPointerUp}
             className="flex gap-5 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-1 cursor-grab active:cursor-grabbing select-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden touch-pan-x px-1"
           >
-            {fleetData.map((vehicle) => (
-              <Link
-                key={vehicle.id}
-                data-fleet-card
-                href={`/reservation?vehicleId=${vehicle.id}`}
-                draggable={false}
-                onDragStart={(e) => e.preventDefault()}
-                onClick={onCardClick}
-                className="snap-start shrink-0 w-[78%] sm:w-[46%] md:w-[31%] lg:w-[23.5%] flex flex-col bg-white border border-gray-200 rounded-2xl overflow-hidden"
-              >
-                <div className="px-5 pt-5 pb-2">
-                  <span className="text-gray-900 text-lg font-bold block leading-tight tracking-tight">
-                    {vehicle.category}
-                  </span>
-                  <span className="text-gray-500 text-sm font-medium mt-0.5 block">
-                    {fleetDisplayName(vehicle.name)}
-                  </span>
-                </div>
+            {fleetData.map((vehicle) => {
+              return (
+                <Link
+                  key={vehicle.tierId}
+                  data-fleet-card
+                  href={reservationHrefForTier(vehicle.tierId)}
+                  draggable={false}
+                  onDragStart={(e) => e.preventDefault()}
+                  onClick={onCardClick}
+                  className="snap-start shrink-0 w-[78%] sm:w-[46%] md:w-[31%] lg:w-[23.5%] flex flex-col bg-white border border-gray-200 rounded-2xl overflow-hidden"
+                >
+                  <div className="px-5 pt-5 pb-2">
+                    <span className="text-gray-900 text-lg font-bold block leading-tight tracking-tight">
+                      {vehicle.title}
+                    </span>
+                    {vehicle.subtitle ? (
+                      <span className="text-gray-500 text-sm font-medium mt-0.5 block">
+                        {vehicle.subtitle}
+                      </span>
+                    ) : null}
+                  </div>
 
-                <div className="px-4 pb-3 pointer-events-none">
-                  <div className="h-[140px] sm:h-[150px] flex items-center justify-center bg-gradient-to-b from-gray-50 to-white rounded-xl overflow-hidden">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={vehicle.imageUrl}
-                      alt={fleetDisplayName(vehicle.name)}
-                      className="w-full h-full object-contain"
-                      draggable={false}
-                    />
+                  <div className="px-4 pb-3 pointer-events-none">
+                    <div className="h-[140px] sm:h-[150px] flex items-center justify-center bg-gradient-to-b from-gray-50 to-white rounded-xl overflow-hidden">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={vehicle.imageUrl}
+                        alt={vehicle.title}
+                        className="w-full h-full object-contain"
+                        draggable={false}
+                      />
+                    </div>
                   </div>
-                </div>
 
-                <div className="mt-auto px-4 pb-4 space-y-2">
-                  <div className="flex items-center gap-3 rounded-xl bg-[#F7F6F4] px-3 py-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white border border-gray-200/80">
-                      <Users className="w-4 h-4 text-[#C9A063]" strokeWidth={2} />
+                  <div className="mt-auto px-4 pb-4 space-y-2">
+                    <div className="flex items-center gap-3 rounded-xl bg-[#F7F6F4] px-3 py-2.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white border border-gray-200/80">
+                        <Users className="w-4 h-4 text-[#C9A063]" strokeWidth={2} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#6B5636]">
+                          Seating Capacity
+                        </p>
+                        <p className="mt-0.5 text-[13px] font-medium text-gray-800 leading-snug">
+                          {vehicle.seating || "—"}
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#6B5636]">
-                        Seating Capacity
-                      </p>
-                      <p className="mt-0.5 text-[13px] font-medium text-gray-800 leading-snug">
-                        {vehicle.seating || "—"}
-                      </p>
+                    <div className="flex items-center gap-3 rounded-xl bg-[#F7F6F4] px-3 py-2.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white border border-gray-200/80">
+                        <Briefcase className="w-4 h-4 text-[#C9A063]" strokeWidth={2} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#6B5636]">
+                          Luggage Capacity
+                        </p>
+                        <p className="mt-0.5 text-[13px] font-medium text-gray-800 leading-snug">
+                          {vehicle.luggage || "—"}
+                        </p>
+                      </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 rounded-xl bg-[#F7F6F4] px-3 py-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white border border-gray-200/80">
-                      <Briefcase className="w-4 h-4 text-[#C9A063]" strokeWidth={2} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#6B5636]">
-                        Luggage Capacity
-                      </p>
-                      <p className="mt-0.5 text-[13px] font-medium text-gray-800 leading-snug">
-                        {vehicle.luggage || "—"}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </Link>
-            ))}
+                </Link>
+              );
+            })}
           </div>
 
-          {/* Dots only */}
           <div className="flex items-center justify-center gap-2 mt-6">
             {Array.from({ length: Math.min(dotCount, 12) }).map((_, i) => (
               <button
