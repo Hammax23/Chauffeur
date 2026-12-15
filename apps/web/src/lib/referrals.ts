@@ -1,6 +1,9 @@
 import prisma from "@/lib/prisma";
 import { applyDiscountToPricing, type AppFareWithPromo } from "@/lib/promotions";
 import type { ReservationPricingResult } from "@/lib/reservation-pricing";
+import { normalizeReferralCode } from "@/lib/referral-code";
+
+export { normalizeReferralCode };
 
 export const REFERRAL_QUALIFY_COUNT = Math.max(
   1,
@@ -17,13 +20,6 @@ export const REFERRAL_MAX_PENDING_PER_DAY = Math.max(
 );
 
 export const REFERRAL_PROMO_LABEL = "REFERRAL";
-
-export function normalizeReferralCode(input: unknown): string {
-  return String(input || "")
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9-]/g, "");
-}
 
 function randomReferralSuffix(length = 6): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

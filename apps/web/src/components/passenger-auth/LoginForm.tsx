@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import AuthShell from "./AuthShell";
-import { postAuth, saveSession } from "./api";
+import { loginPassenger, saveSession } from "./api";
 import SocialButtons, { Divider } from "./SocialButtons";
 import { Checkbox, ErrorText, Field, Heading, Submit } from "./ui";
 
 export default function LoginForm() {
   const router = useRouter();
-  const [who, setWho] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
@@ -20,10 +20,8 @@ export default function LoginForm() {
     e.preventDefault();
     setError("");
     setBusy(true);
-    const res = await postAuth(
-      "login",
-      who.includes("@") ? { email: who.trim(), password } : { phone: who.trim(), password }
-    );
+    // Same API as mobile loginCustomer → /api/customer/auth/login
+    const res = await loginPassenger({ email: email.trim(), password });
     if (res.success && res.token && res.customer) {
       saveSession(res.token, res.customer, remember);
       router.push("/account");
@@ -44,17 +42,24 @@ export default function LoginForm() {
     <AuthShell
       footer={
         <>
-          New to SARJ?{" "}
+          Don&apos;t have an account?{" "}
           <Link href="/register" className="font-bold text-[#8B6914] underline underline-offset-2">
-            Create an account
+            Register Here
           </Link>
         </>
       }
     >
-      <Heading title="Welcome" accent="back" sub="Sign in to book and manage your rides." />
+      <Heading title="Welcome" accent="back" sub="Sign in to book your chauffeur" />
 
       <form onSubmit={signIn} className="space-y-2.5">
-        <Field label="Email or mobile number" autoComplete="username" required value={who} onChange={setWho} />
+        <Field
+          label="Email"
+          type="email"
+          autoComplete="email"
+          required
+          value={email}
+          onChange={setEmail}
+        />
         <Field
           label="Password"
           type="password"
@@ -68,12 +73,15 @@ export default function LoginForm() {
           <Checkbox checked={remember} onChange={setRemember}>
             Keep me signed in
           </Checkbox>
-          <Link href="/forgot-password" className="text-[13px] font-semibold leading-5 text-[#8B6914] underline underline-offset-2">
+          <Link
+            href="/forgot-password"
+            className="text-[13px] font-semibold leading-5 text-[#8B6914] underline underline-offset-2"
+          >
             Forgot password?
           </Link>
         </div>
         <ErrorText>{error}</ErrorText>
-        <Submit busy={busy}>Sign in</Submit>
+        <Submit busy={busy}>Sign In</Submit>
       </form>
 
       <Divider>or sign in with</Divider>

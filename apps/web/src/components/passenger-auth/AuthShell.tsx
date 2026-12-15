@@ -67,10 +67,24 @@ export default function AuthShell({
 
         <div className="relative -mt-6 flex flex-col rounded-t-[28px] bg-gradient-to-b from-[#F7F4EF] to-[#EAE4DB] px-6 pb-6 pt-5 lg:mt-0 lg:w-[480px] lg:shrink-0 lg:overflow-y-auto lg:rounded-[24px] lg:px-10 lg:py-5">
           <div className="relative flex min-h-14 shrink-0 items-center justify-center pt-1">
-            {onBack && (
-              <button type="button" onClick={onBack} aria-label="Back" className={`absolute left-0 rounded-full p-2 hover:bg-[#F5F1E8] ${focusRing}`}>
+            {onBack ? (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Back"
+                className={`absolute left-0 rounded-full p-2 hover:bg-[#F5F1E8] ${focusRing}`}
+              >
                 <ArrowLeft aria-hidden className="h-5 w-5" />
               </button>
+            ) : (
+              <Link
+                href="/"
+                aria-label="Back to home"
+                className={`absolute left-0 inline-flex items-center gap-1 rounded-full px-2.5 py-2 text-[13px] font-medium text-[#6B6660] hover:bg-[#F5F1E8] hover:text-[#1C1C1E] ${focusRing}`}
+              >
+                <ArrowLeft aria-hidden className="h-4 w-4" />
+                Home
+              </Link>
             )}
             <Wordmark />
           </div>

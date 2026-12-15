@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import AuthShell from "./AuthShell";
-import { postAuth } from "./api";
+import { requestPasswordReset, resetPassword, verifyResetOtp } from "./api";
 import { CodeInput, ErrorText, Field, Heading, PasswordRules, primaryButton, Resend, Submit, useCountdown } from "./ui";
 
 type Step = "request" | "code" | "password" | "done";
@@ -28,7 +28,7 @@ export default function ForgotPasswordFlow() {
   async function sendCode() {
     setError("");
     setBusy(true);
-    const res = await postAuth("forgot-password", { email: email.trim() });
+    const res = await requestPasswordReset(email.trim());
     setBusy(false);
     if (!res.success || !res.sessionId) return setError(res.error || "Unable to send the code.");
     setSessionId(res.sessionId);
@@ -41,7 +41,7 @@ export default function ForgotPasswordFlow() {
     e.preventDefault();
     setError("");
     setBusy(true);
-    const res = await postAuth("verify-reset-otp", { sessionId, otp: code });
+    const res = await verifyResetOtp(sessionId, code);
     setBusy(false);
     if (!res.success || !res.resetToken) return setError(res.error || "Verification failed.");
     setResetToken(res.resetToken);
@@ -54,13 +54,18 @@ export default function ForgotPasswordFlow() {
     if (password !== confirm) return setError("The two passwords don't match.");
     setError("");
     setBusy(true);
-    const res = await postAuth("reset-password", { resetToken, newPassword: password });
+    const res = await resetPassword(resetToken, password);
     setBusy(false);
     if (!res.success) return setError(res.error || "Failed to reset password.");
     go("done");
   }
 
-  const back = step === "code" ? () => go("request") : undefined;
+  const back =
+    step === "code"
+      ? () => go("request")
+      : step === "password"
+        ? () => go("code")
+        : undefined;
 
   return (
     <AuthShell

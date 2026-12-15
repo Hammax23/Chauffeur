@@ -2,7 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { postAuth, saveSession, type AuthResponse } from "./api";
+import {
+  loginPassengerWithApple,
+  loginPassengerWithGoogle,
+  saveSession,
+  type AuthResponse,
+} from "./api";
 import { ErrorText } from "./ui";
 
 /** The app's web client ID; the Google route already accepts it. */
@@ -79,7 +84,8 @@ export default function SocialButtons() {
         id.initialize({
           client_id: GOOGLE_CLIENT_ID,
           callback: async ({ credential }) => {
-            if (credential) finishRef.current(await postAuth("oauth/google", { idToken: credential }));
+            if (credential)
+              finishRef.current(await loginPassengerWithGoogle(credential));
           },
         });
         holder.replaceChildren();
@@ -115,9 +121,12 @@ export default function SocialButtons() {
       if (!identityToken) return setError("Apple did not return a sign-in token.");
       const name = res.user?.name;
       finish(
-        await postAuth("oauth/apple", {
+        await loginPassengerWithApple({
           identityToken,
-          fullName: name && { givenName: name.firstName, familyName: name.lastName },
+          fullName: name && {
+            givenName: name.firstName,
+            familyName: name.lastName,
+          },
         })
       );
     } catch (e) {

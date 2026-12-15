@@ -21,10 +21,18 @@ export function Heading({ title, accent, sub }: { title: string; accent: string;
   );
 }
 
-export function StepLabel({ step, name }: { step: number; name: string }) {
+export function StepLabel({
+  step,
+  name,
+  of = 3,
+}: {
+  step: number;
+  name: string;
+  of?: number;
+}) {
   return (
     <p className="mb-3 text-center text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B6914]">
-      Step {step} of 2 · {name}
+      Step {step} of {of} · {name}
     </p>
   );
 }

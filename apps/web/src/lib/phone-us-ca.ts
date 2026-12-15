@@ -85,6 +85,23 @@ export function formatUsCanadaE164(input: string): string | null {
   return `+1${national}`;
 }
 
+/** Display helper for auth screens (matches mobile). */
+export function formatAuthPhoneDisplay(input: string): string {
+  const e164 = formatAuthPhoneE164(input) || normalizeE164(input);
+  if (!e164) return input;
+  if (e164.startsWith("+1") && e164.length === 12) {
+    const n = e164.slice(2);
+    return `+1 (${n.slice(0, 3)}) ${n.slice(3, 6)}-${n.slice(6)}`;
+  }
+  return e164;
+}
+
+/** True when the field has enough digits to attempt availability / send OTP. */
+export function isAuthPhoneReady(input: string): boolean {
+  if (isOtpTestAllowPhone(input)) return true;
+  return normalizeNanpNationalNumber(input).length === 10;
+}
+
 /**
  * Auth / OTP phone: US/Canada, or numbers listed in OTP_TEST_ALLOW_PHONES.
  */

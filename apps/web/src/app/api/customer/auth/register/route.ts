@@ -129,7 +129,7 @@ export async function POST(req: NextRequest) {
     }
 
     const inviteCode = normalizeReferralCode(referralCode);
-    if (inviteCode && source === "app") {
+    if (inviteCode) {
       const attributed = await attributeReferral({
         refereeId: customer.id,
         referralCode: inviteCode,
