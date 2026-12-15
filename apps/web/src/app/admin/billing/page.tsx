@@ -1,5 +1,6 @@
 "use client";
 
+import { bookingFleetLikeApp } from "@/lib/fleet-tiers";
 import {
   forwardRef,
   useCallback,
@@ -538,7 +539,7 @@ export default function AdminBillingPage() {
   ]);
   /** Customer extras (water, flowers add-on, etc.) — survive fare recalc. */
   const [extraItems, setExtraItems] = useState<ManualLine[]>([]);
-  const [fleetVehicles, setFleetVehicles] = useState<FleetVehicle[]>(fleetData);
+  const [fleetVehicles, setFleetVehicles] = useState<FleetVehicle[]>(bookingFleetLikeApp(fleetData));
   const [pendingCard, setPendingCard] = useState<PendingCardCollect | null>(null);
   const [vehicleId, setVehicleId] = useState("");
   const [distanceMeters, setDistanceMeters] = useState(0);
@@ -578,7 +579,7 @@ export default function AdminBillingPage() {
       .then((r) => r.json())
       .then((data: { success?: boolean; vehicles?: FleetVehicle[] }) => {
         if (data?.success && Array.isArray(data.vehicles) && data.vehicles.length > 0) {
-          setFleetVehicles(data.vehicles);
+          setFleetVehicles(bookingFleetLikeApp(data.vehicles));
         }
       })
       .catch(() => {

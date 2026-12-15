@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { getPublicFleet } from "@/lib/get-fleet";
-import { fleetDisplayName } from "@/data/fleet";
+import { fleetDisplayName, CODE_ONLY_VEHICLE_IDS, siteVehicleName } from "@/data/fleet";
 import { Users, Briefcase, ArrowRight } from "lucide-react";
 import TopNav from "@/components/TopNav";
 import Navbar from "@/components/Navbar";
@@ -20,7 +20,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export const dynamic = "force-dynamic";
 
 export default async function FleetPage() {
-  const fleetData = await getPublicFleet();
+  const fleetData = (await getPublicFleet())
+    .filter((v) => !CODE_ONLY_VEHICLE_IDS.includes(v.id))
+    .map((v) => ({ ...v, name: siteVehicleName(v.id, v.name) }));
   return (
     <main className="min-h-screen bg-gradient-to-b from-gray-50 to-white">
       <TopNav />

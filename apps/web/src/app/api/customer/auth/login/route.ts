@@ -5,6 +5,7 @@ import jwt from "jsonwebtoken";
 import { blockedCustomerResponse, canCustomerSelfReactivate, deactivatedCustomerResponse, isCustomerBlocked, isCustomerDeactivated } from "@/lib/customer-auth";
 import { getAppJwtSecret } from "@/lib/app-jwt-secret";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { formatAuthPhoneE164, phoneLookupVariants } from "@/lib/phone-us-ca";
 
 export async function POST(req: NextRequest) {
   try {
@@ -24,16 +25,18 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { email, password } = body;
+    const { email, phone, password } = body;
 
-    if (!email || !password) {
+    if ((!email && !phone) || !password) {
       return NextResponse.json(
-        { success: false, error: "Email and password are required" },
+        { success: false, error: "Email or mobile number, and password, are required" },
         { status: 400 }
       );
     }
 
-    const emailKey = String(email).trim().toLowerCase();
+    const emailKey = email
+      ? String(email).trim().toLowerCase()
+      : formatAuthPhoneE164(String(phone)) ?? String(phone).trim();
     const emailRl = await checkRateLimit(`customer-login-email:${emailKey}`, {
       maxRequests: 8,
       windowMs: 15 * 60 * 1000,
@@ -48,13 +51,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const customer = await prisma.customer.findUnique({
-      where: { email: email.toLowerCase() },
-    });
+    const invalid = email ? "Invalid email or password" : "Invalid mobile number or password";
+
+    let customer = email
+      ? await prisma.customer.findUnique({ where: { email: email.toLowerCase() } })
+      : null;
+
+    // Phone numbers are not unique, so the password picks the account.
+    if (!email) {
+      const variants = phoneLookupVariants(String(phone));
+      const matches = variants.length
+        ? await prisma.customer.findMany({ where: { phone: { in: variants } }, take: 5 })
+        : [];
+      for (const match of matches) {
+        if (await bcrypt.compare(password, match.password)) {
+          customer = match;
+          break;
+        }
+      }
+    }
 
     if (!customer) {
       return NextResponse.json(
-        { success: false, error: "Invalid email or password" },
+        { success: false, error: invalid },
         { status: 401 }
       );
     }
@@ -77,7 +96,7 @@ export async function POST(req: NextRequest) {
     const isValidPassword = await bcrypt.compare(password, customer.password);
     if (!isValidPassword) {
       return NextResponse.json(
-        { success: false, error: "Invalid email or password" },
+        { success: false, error: invalid },
         { status: 401 }
       );
     }

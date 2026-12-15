@@ -1,5 +1,5 @@
 import prisma from "@/lib/prisma";
-import { fleetData } from "@/data/fleet";
+import { fleetData, CODE_ONLY_VEHICLE_IDS } from "@/data/fleet";
 import type { VehiclePricing, ChargesConfig } from "@/lib/reservation-pricing";
 import { STOP_CHARGE, CHILD_SEAT_CHARGE, MEET_GREET_CHARGE, BOUQUET_CHARGE, HST_RATE, BASE_DISTANCE_KM, EXTRA_KM_RATE } from "@/lib/reservation-pricing";
 
@@ -107,6 +107,19 @@ export async function getPricingConfig(): Promise<PricingConfig> {
       baseDistanceKm: v.baseDistanceKm ?? BASE_DISTANCE_KM,
       extraKmRate: v.extraKmRate ?? v.pricePerKm ?? EXTRA_KM_RATE,
     }));
+  }
+
+  for (const v of fleetData) {
+    if (CODE_ONLY_VEHICLE_IDS.includes(v.id) && !fleet.some((f) => f.id === v.id)) {
+      fleet.push({
+        id: v.id,
+        hourlyRate: v.price,
+        basePrice: v.basePrice ?? v.price,
+        pricePerKm: v.pricePerKm,
+        baseDistanceKm: v.baseDistanceKm ?? BASE_DISTANCE_KM,
+        extraKmRate: v.extraKmRate ?? v.pricePerKm ?? EXTRA_KM_RATE,
+      });
+    }
   }
 
   return { fleet, charges };

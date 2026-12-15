@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { sortLikeApp, appTierId, bookingFleetLikeApp } from "@/lib/fleet-tiers";
+import { fleetData as STATIC_FLEET, CODE_ONLY_VEHICLE_IDS } from "@/data/fleet";
 import {
   Car,
   Plus,
@@ -13,6 +15,8 @@ import {
   Download,
   Upload,
   Loader2,
+  ToggleLeft,
+  ToggleRight,
 } from "lucide-react";
 
 interface FleetVehicle {
@@ -33,6 +37,16 @@ interface FleetVehicle {
   isActive: boolean;
   sortOrder: number;
 }
+
+type AppTier = {
+  tierId: string;
+  title?: string;
+  image?: string;
+  hourlyRate: number;
+  pricePerKm: number;
+  baseDistanceKm?: number;
+  extraKmRate?: number;
+};
 
 type VehicleFormData = Omit<FleetVehicle, "id">;
 
@@ -59,6 +73,9 @@ const emptyVehicle: VehicleFormData = {
   sortOrder: 0,
 };
 
+const isExecutiveGroup = (v: { vehicleId: string; category: string }) =>
+  v.category === "Executive" || v.category === "Van" || v.vehicleId === "mercedes-s-class";
+
 function resolveBaseDistanceKm(vehicle: FleetVehicle): number {
   return vehicle.baseDistanceKm || DEFAULT_BASE_DISTANCE_KM;
 }
@@ -77,7 +94,65 @@ export default function FleetManagementPage() {
   const [seedMessage, setSeedMessage] = useState("");
   const [uploading, setUploading] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [filterGroup, setFilterGroup] = useState<"all" | "standard" | "executive">("all");
   const [formData, setFormData] = useState<VehicleFormData>(emptyVehicle);
+
+  // Photos used by the app for each tier, so this page shows the same pictures.
+  const [appImages, setAppImages] = useState<Record<string, string>>({});
+  const [appTiers, setAppTiers] = useState<AppTier[]>([]);
+  const [copying, setCopying] = useState(false);
+  useEffect(() => {
+    fetch("/api/admin/app-fleet")
+      .then((r) => r.json())
+      .then((d: { success?: boolean; vehicles?: AppTier[] }) => {
+        if (!d?.success || !Array.isArray(d.vehicles)) return;
+        setAppTiers(d.vehicles);
+        const m: Record<string, string> = {};
+        for (const v of d.vehicles) if (v.tierId && v.image) m[v.tierId] = v.image;
+        setAppImages(m);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Copies the app's prices onto each website vehicle (the website can still be edited afterwards).
+  const handleCopyAppPrices = async () => {
+    if (!appTiers.length) {
+      setError("App fleet prices could not be loaded.");
+      return;
+    }
+    if (!confirm("Copy the app's hourly rate, base km and per-km rates onto every website vehicle? This overwrites the website prices.")) return;
+    setCopying(true);
+    setError("");
+    try {
+      let copied = 0;
+      for (const v of vehicles) {
+        const app = appTiers.find((t) => t.tierId === appTierId(v.vehicleId));
+        if (!app || !(app.hourlyRate > 0)) continue;
+        const extra = app.extraKmRate || app.pricePerKm || DEFAULT_EXTRA_KM_RATE;
+        const prices = {
+          basePrice: app.hourlyRate,
+          hourlyRate: app.hourlyRate,
+          baseDistanceKm: app.baseDistanceKm || DEFAULT_BASE_DISTANCE_KM,
+          extraKmRate: extra,
+          pricePerKm: extra,
+        };
+        const res = await fetch("/api/admin/fleet", {
+          method: v.id ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(v.id ? { id: v.id, ...prices } : { ...v, id: undefined, ...prices }),
+        });
+        const data = await res.json();
+        if (data.success) copied += 1;
+        else setError(data.error || `Could not update ${v.name}`);
+      }
+      setSeedMessage(`Copied app prices onto ${copied} vehicles.`);
+      await fetchVehicles();
+    } catch {
+      setError("Failed to copy app prices");
+    } finally {
+      setCopying(false);
+    }
+  };
 
   const fetchVehicles = async () => {
     try {
@@ -85,7 +160,33 @@ export default function FleetManagementPage() {
       const res = await fetch("/api/admin/fleet");
       const data = await res.json();
       if (data.success) {
-        setVehicles(data.vehicles);
+        const have = new Set((data.vehicles as FleetVehicle[]).map((v) => v.vehicleId));
+        // Built-in vehicles missing from the database show here with no id; saving creates the row.
+        const builtIn: FleetVehicle[] = STATIC_FLEET.filter(
+          (s) => CODE_ONLY_VEHICLE_IDS.includes(s.id) && !have.has(s.id)
+        ).map((s, i) => ({
+          id: "",
+          vehicleId: s.id,
+          name: s.name,
+          dropdownName: s.dropdownName,
+          description: s.description,
+          image: s.image,
+          category: s.category,
+          seating: s.seating,
+          luggage: s.luggage,
+          basePrice: s.basePrice ?? s.price,
+          baseDistanceKm: s.baseDistanceKm ?? 17,
+          extraKmRate: s.extraKmRate ?? s.pricePerKm,
+          hourlyRate: s.price,
+          pricePerKm: s.pricePerKm,
+          isActive: true,
+          sortOrder: 100 + i,
+        }));
+        setVehicles(
+          sortLikeApp(
+            [...(data.vehicles as FleetVehicle[]), ...builtIn].map((v) => ({ ...v, rowId: v.id, id: v.vehicleId }))
+          ).map(({ rowId, ...v }) => ({ ...v, id: rowId })) as FleetVehicle[]
+        );
       } else {
         setError(data.error || "Failed to fetch vehicles");
       }
@@ -103,9 +204,10 @@ export default function FleetManagementPage() {
   const handleEdit = (vehicle: FleetVehicle) => {
     const extraKmRate = resolveExtraKmRate(vehicle);
     setEditingVehicle(vehicle);
+    const appTitle = appTiers.find((t) => t.tierId === appTierId(vehicle.vehicleId))?.title;
     setFormData({
       vehicleId: vehicle.vehicleId,
-      name: vehicle.name,
+      name: appTitle ?? bookingFleetLikeApp([vehicle])[0]?.name ?? vehicle.name,
       dropdownName: vehicle.dropdownName,
       description: vehicle.description,
       image: vehicle.image,
@@ -147,8 +249,9 @@ export default function FleetManagementPage() {
 
     try {
       const url = "/api/admin/fleet";
-      const method = isAddingNew ? "POST" : "PUT";
-      const body = isAddingNew ? payload : { id: editingVehicle?.id, ...payload };
+      const creating = isAddingNew || !editingVehicle?.id;
+      const method = creating ? "POST" : "PUT";
+      const body = creating ? payload : { id: editingVehicle?.id, ...payload };
 
       const res = await fetch(url, {
         method,
@@ -189,9 +292,13 @@ export default function FleetManagementPage() {
   const handleToggleActive = async (vehicle: FleetVehicle) => {
     try {
       const res = await fetch("/api/admin/fleet", {
-        method: "PUT",
+        method: vehicle.id ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: vehicle.id, isActive: !vehicle.isActive }),
+        body: JSON.stringify(
+          vehicle.id
+            ? { id: vehicle.id, isActive: !vehicle.isActive }
+            : { ...vehicle, id: undefined, isActive: !vehicle.isActive, pricePerKm: vehicle.extraKmRate }
+        ),
       });
       const data = await res.json();
       if (data.success) {
@@ -280,6 +387,10 @@ export default function FleetManagementPage() {
     );
   }
 
+  const shownVehicles = vehicles.filter((v) =>
+    filterGroup === "all" ? true : filterGroup === "executive" ? isExecutiveGroup(v) : !isExecutiveGroup(v)
+  );
+
   return (
     <div className="p-6 max-w-7xl mx-auto">
       {/* Header */}
@@ -289,6 +400,13 @@ export default function FleetManagementPage() {
           <h1 className="text-2xl font-bold text-gray-900">Fleet Pricing</h1>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={handleCopyAppPrices}
+            disabled={copying}
+            className="flex items-center gap-2 px-4 py-2 bg-[#1C1C1E] text-white rounded-lg hover:bg-black transition-colors disabled:opacity-50"
+          >
+            {copying ? "Copying..." : "Copy prices from app"}
+          </button>
           <button
             onClick={handleSeed}
             disabled={seeding}
@@ -586,147 +704,124 @@ export default function FleetManagementPage() {
         </div>
       )}
 
-      {/* Vehicles Table */}
-      <div className="bg-white rounded-xl shadow-lg border overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-gray-50 border-b">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                  Vehicle
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                  Category
-                </th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                  Base Price
-                </th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                  Base KM
-                </th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                  Extra $/KM
-                </th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                  Hourly
-                </th>
-                <th className="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                  Status
-                </th>
-                <th className="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {vehicles.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-gray-500">
-                    <Car className="w-12 h-12 mx-auto mb-2 text-gray-300" />
-                    <p>No vehicles found. Add your first vehicle to get started.</p>
-                  </td>
-                </tr>
-              ) : (
-                vehicles.map((vehicle) => {
-                  const baseKm = resolveBaseDistanceKm(vehicle);
-                  const extraRate = resolveExtraKmRate(vehicle);
+      {/* Fleet table: same layout as App Fleets */}
+      <div className="flex items-center gap-2 mb-4">
+        {(["all", "standard", "executive"] as const).map((g) => (
+          <button
+            key={g}
+            type="button"
+            onClick={() => setFilterGroup(g)}
+            className={`px-4 py-2 rounded-full text-sm font-semibold border ${
+              filterGroup === g ? "bg-[#C9A063] text-[#1a1a1a] border-[#C9A063]" : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+            }`}
+          >
+            {g === "all" ? "All" : g === "standard" ? "Standard" : "Executive"}
+          </button>
+        ))}
+        <span className="ml-auto text-sm text-gray-400">{shownVehicles.length} vehicles</span>
+      </div>
 
+      <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+        {loading ? (
+          <div className="flex items-center justify-center py-20 text-gray-400">
+            <Loader2 className="w-6 h-6 animate-spin" />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-gray-50 border-b border-gray-100">
+                <tr>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Vehicle</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Group</th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Hourly / Base</th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Base KM</th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Extra $/KM</th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase tracking-wider">Per KM</th>
+                  <th className="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">Status</th>
+                  <th className="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {shownVehicles.map((v) => {
+                  const baseKm = resolveBaseDistanceKm(v);
+                  const extraRate = resolveExtraKmRate(v);
+                  const exec = isExecutiveGroup(v);
                   return (
-                    <tr
-                      key={vehicle.id}
-                      className={`hover:bg-gray-50 ${!vehicle.isActive ? "opacity-50" : ""}`}
-                    >
+                    <tr key={v.vehicleId} className={`hover:bg-gray-50/80 ${!v.isActive ? "opacity-55" : ""}`}>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
-                          {vehicle.image ? (
-                            <img
-                              src={vehicle.image}
-                              alt={vehicle.name}
-                              className="w-16 h-10 object-cover rounded"
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).style.display = "none";
-                              }}
-                            />
-                          ) : (
-                            <div className="w-16 h-10 bg-gray-200 rounded flex items-center justify-center">
-                              <ImageIcon className="w-5 h-5 text-gray-400" />
-                            </div>
-                          )}
-                          <div>
-                            <div className="font-medium text-gray-900">{vehicle.name}</div>
-                            <div className="text-xs text-gray-500">{vehicle.vehicleId}</div>
+                          <div className="w-16 h-10 rounded-lg overflow-hidden bg-gray-100 shrink-0 border border-gray-100">
+                            {appImages[appTierId(v.vehicleId)] || v.image ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={appImages[appTierId(v.vehicleId)] || v.image} alt={v.name} className="w-full h-full object-cover" />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center">
+                                <ImageIcon className="w-4 h-4 text-gray-300" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-medium text-gray-900 truncate">{appTiers.find((t) => t.tierId === appTierId(v.vehicleId))?.title ?? bookingFleetLikeApp([v])[0]?.name ?? v.name}</div>
+                            <div className="text-xs text-gray-500 font-mono truncate">{appTierId(v.vehicleId)}</div>
                           </div>
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="px-2 py-1 text-xs font-medium bg-amber-100 text-amber-800 rounded">
-                          {vehicle.category}
+                        <span className={`text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${exec ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
+                          {exec ? "executive" : "standard"}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <DollarSign className="w-4 h-4 text-green-600" />
-                          <span className="font-semibold text-gray-900">
-                            {vehicle.basePrice.toFixed(2)}
-                          </span>
+                        <div className="inline-flex items-center gap-1 justify-end">
+                          <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
+                          <span className="font-semibold text-gray-900">{v.hourlyRate.toFixed(2)}</span>
+                          <span className="text-xs text-gray-500">/hr</span>
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right">
                         <span className="font-semibold text-gray-900">{baseKm}</span>
-                        <span className="text-xs text-gray-500 ml-1">km</span>
+                        <span className="text-xs text-gray-500 ml-0.5">km</span>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <DollarSign className="w-4 h-4 text-amber-600" />
+                        <div className="inline-flex items-center gap-1 justify-end">
+                          <DollarSign className="w-3.5 h-3.5 text-blue-600" />
                           <span className="font-semibold text-gray-900">{extraRate.toFixed(2)}</span>
+                          <span className="text-xs text-gray-500">/km</span>
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <DollarSign className="w-4 h-4 text-blue-600" />
-                          <span className="font-semibold text-gray-900">
-                            {vehicle.hourlyRate.toFixed(2)}
-                          </span>
-                          <span className="text-xs text-gray-500">/hr</span>
+                        <div className="inline-flex items-center gap-1 justify-end">
+                          <DollarSign className="w-3.5 h-3.5 text-blue-600" />
+                          <span className="font-semibold text-gray-900">{(v.pricePerKm ?? extraRate).toFixed(2)}</span>
+                          <span className="text-xs text-gray-500">/km</span>
                         </div>
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <button
-                          onClick={() => handleToggleActive(vehicle)}
-                          className={`px-3 py-1 text-xs font-medium rounded-full ${
-                            vehicle.isActive
-                              ? "bg-green-100 text-green-800"
-                              : "bg-red-100 text-red-800"
-                          }`}
-                        >
-                          {vehicle.isActive ? "Active" : "Inactive"}
-                        </button>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center justify-center gap-2">
+                        <div className="flex items-center justify-center">
                           <button
-                            onClick={() => handleEdit(vehicle)}
-                            className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                            title="Edit"
+                            type="button"
+                            title={v.isActive ? "Active" : "Inactive"}
+                            onClick={() => handleToggleActive(v)}
+                            className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500"
                           >
-                            <Edit2 className="w-4 h-4" />
+                            {v.isActive ? <ToggleRight className="w-5 h-5 text-emerald-600" /> : <ToggleLeft className="w-5 h-5" />}
                           </button>
-                          <button
-                            onClick={() => handleDelete(vehicle.id)}
-                            className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                            title="Delete"
-                          >
-                            <Trash2 className="w-4 h-4" />
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-center gap-1">
+                          <button type="button" onClick={() => handleEdit(v)} className="p-2 rounded-lg hover:bg-gray-100 text-blue-600" title="Edit pricing">
+                            <Edit2 className="w-4 h-4" />
                           </button>
                         </div>
                       </td>
                     </tr>
                   );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Help Text */}

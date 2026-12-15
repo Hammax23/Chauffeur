@@ -2,7 +2,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Users, Briefcase, ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
-import { fleetDisplayName } from "@/data/fleet";
+import { fleetDisplayName, CODE_ONLY_VEHICLE_IDS, siteVehicleName } from "@/data/fleet";
 
 interface FleetVehicle {
   id: string;
@@ -27,7 +27,11 @@ const OurFleet = () => {
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.vehicles) {
-          setFleetData(data.vehicles);
+          setFleetData(
+            data.vehicles
+              .filter((v: { id: string }) => !CODE_ONLY_VEHICLE_IDS.includes(v.id))
+              .map((v: { id: string; name: string }) => ({ ...v, name: siteVehicleName(v.id, v.name) }))
+          );
         }
       })
       .catch(() => {})

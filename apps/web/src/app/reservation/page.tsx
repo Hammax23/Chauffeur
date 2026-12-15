@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback, useMemo, Suspense, type CSSProperties } from "react";
+import { bookingFleetLikeApp, resolveVehicleParam } from "@/lib/fleet-tiers";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { 
@@ -83,7 +84,7 @@ function ReservationPageContent() {
   const [stops, setStops] = useState<string[]>([]);
   const [selectedVehicle, setSelectedVehicle] = useState("");
   const [vehicleCategoryFilter, setVehicleCategoryFilter] = useState<"All" | FleetCategory>("All");
-  const [reservationFleet, setReservationFleet] = useState<FleetVehicle[]>(fleetData);
+  const [reservationFleet, setReservationFleet] = useState<FleetVehicle[]>(bookingFleetLikeApp(fleetData));
   const [countryCode, setCountryCode] = useState(COUNTRY_CODES[0].code);
   // Canada and the US share +1, so the flag needs its own state.
   const [countryFlag, setCountryFlag] = useState(COUNTRY_CODES[0].flagCode);
@@ -178,7 +179,7 @@ function ReservationPageContent() {
       .then((res) => res.json())
       .then((data: { success?: boolean; vehicles?: FleetVehicle[] }) => {
         if (data?.success && Array.isArray(data.vehicles) && data.vehicles.length > 0) {
-          setReservationFleet(data.vehicles);
+          setReservationFleet(bookingFleetLikeApp(data.vehicles));
         }
       })
       .catch(() => {});
@@ -187,9 +188,10 @@ function ReservationPageContent() {
   // Pre-select vehicle from URL (e.g. Discover Fleet card)
   useEffect(() => {
     const vehicleIdParam = searchParams.get("vehicleId");
-    if (!vehicleIdParam || RESERVATION_EXCLUDED_VEHICLE_IDS.has(vehicleIdParam)) return;
-    const exists = reservationFleet.some((v) => v.id === vehicleIdParam);
-    if (exists) setSelectedVehicle(vehicleIdParam);
+    if (!vehicleIdParam) return;
+    const resolved = resolveVehicleParam(vehicleIdParam, reservationFleet);
+    if (!resolved || RESERVATION_EXCLUDED_VEHICLE_IDS.has(resolved)) return;
+    setSelectedVehicle(resolved);
   }, [searchParams, reservationFleet]);
 
   // Clear selection if current vehicle is excluded from reservation (e.g. Sprinter)

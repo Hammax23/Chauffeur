@@ -519,7 +519,7 @@ export function buildReservationUserEmail(d: ReservationEmailData): string {
       emailBody(
         emailGreeting(d.fullName) +
           emailParagraph(
-            `Your reservation has been <strong style="color:${GOLD};">successfully submitted</strong>. Our team will confirm your chauffeur shortly.`
+            `Your reservation has been <strong style="color:${GOLD};">successfully submitted</strong>. You will be notified once your chauffeur is assigned.`
           ) +
           track +
           emailSection("Trip summary", emailDataTable(reservationTripRows(d))) +

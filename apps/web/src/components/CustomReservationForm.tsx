@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useMemo } from "react";
+import { bookingFleetLikeApp } from "@/lib/fleet-tiers";
 import {
   MapPin,
   User,
@@ -128,7 +129,7 @@ export default function CustomReservationForm() {
   const [selectedVehicle, setSelectedVehicle] = useState("");
   const [vehicleCategoryFilter, setVehicleCategoryFilter] = useState<"All" | FleetCategory>("All");
   const [extraOptionsOpen, setExtraOptionsOpen] = useState(false);
-  const [reservationFleet, setReservationFleet] = useState<FleetVehicle[]>(fleetData);
+  const [reservationFleet, setReservationFleet] = useState<FleetVehicle[]>(bookingFleetLikeApp(fleetData));
   const [pricingDefaults, setPricingDefaults] = useState({
     baseDistanceKm: BASE_DISTANCE_KM,
     extraKmRate: EXTRA_KM_RATE,
@@ -214,7 +215,7 @@ export default function CustomReservationForm() {
       .then((res) => res.json())
       .then((data: { success?: boolean; vehicles?: FleetVehicle[] }) => {
         if (data?.success && Array.isArray(data.vehicles) && data.vehicles.length > 0) {
-          setReservationFleet(data.vehicles);
+          setReservationFleet(bookingFleetLikeApp(data.vehicles));
         }
       })
       .catch(() => {});

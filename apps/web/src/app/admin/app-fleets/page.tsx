@@ -115,8 +115,12 @@ export default function AppFleetsAdminPage() {
   }, [fetchVehicles]);
 
   const filtered = useMemo(() => {
-    if (filterGroup === "all") return vehicles;
-    return vehicles.filter((v) => v.group === filterGroup);
+    // Executive Cadillac Escalade always sits last, whatever its saved sort order.
+    const lastLast = [...vehicles].sort(
+      (a, b) => Number(a.tierId === "exec-cadillac-escalade") - Number(b.tierId === "exec-cadillac-escalade")
+    );
+    if (filterGroup === "all") return lastLast;
+    return lastLast.filter((v) => v.group === filterGroup);
   }, [filterGroup, vehicles]);
 
   const openAdd = () => {

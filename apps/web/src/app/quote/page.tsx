@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback, Suspense } from "react";
+import { bookingFleetLikeApp } from "@/lib/fleet-tiers";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { User, Users, Phone, Mail, MapPin, ChevronDown, Plus, CheckCircle, AlertCircle, Loader2, Clock } from "lucide-react";
@@ -407,7 +408,7 @@ function QuotePageContent() {
                 <div className="relative">
                   <select required value={vehicleType} onChange={(e) => setVehicleType(e.target.value)} className="w-full px-4 py-3 pr-11 border border-gray-200 rounded-xl text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#C9A063]/20 focus:border-[#C9A063] appearance-none cursor-pointer bg-gray-50/50 focus:bg-white transition-all duration-200">
                     <option value="">Select vehicle</option>
-                    {fleetData.map((v) => (
+                    {bookingFleetLikeApp(fleetData).map((v) => (
                       <option key={v.id} value={v.id}>{v.dropdownName}</option>
                     ))}
                   </select>

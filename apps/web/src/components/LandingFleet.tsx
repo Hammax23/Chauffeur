@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Briefcase, Users } from "lucide-react";
-import { fleetData, fleetDisplayName as displayName } from "@/data/fleet";
+import { fleetData as allFleet, CODE_ONLY_VEHICLE_IDS, siteVehicleName, fleetDisplayName as displayName } from "@/data/fleet";
+
+const fleetData = allFleet.filter((v) => !CODE_ONLY_VEHICLE_IDS.includes(v.id));
 
 interface Vehicle {
   id: string;
@@ -52,7 +54,12 @@ export default function LandingFleet({ vehicles: custom }: { vehicles?: LandingF
     fetch("/api/fleet")
       .then((r) => r.json())
       .then((d) => {
-        if (d.success && Array.isArray(d.vehicles) && d.vehicles.length) setVehicles(d.vehicles);
+        if (d.success && Array.isArray(d.vehicles) && d.vehicles.length)
+          setVehicles(
+            d.vehicles
+              .filter((v: { id: string }) => !CODE_ONLY_VEHICLE_IDS.includes(v.id))
+              .map((v: { id: string; name: string }) => ({ ...v, name: siteVehicleName(v.id, v.name) }))
+          );
       })
       .catch(() => {});
   }, [custom]);

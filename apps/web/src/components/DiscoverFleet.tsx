@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Users, Briefcase } from "lucide-react";
-import { fleetDisplayName } from "@/data/fleet";
+import { fleetData as siteFleet, fleetDisplayName, CODE_ONLY_VEHICLE_IDS, siteVehicleName } from "@/data/fleet";
+import { vehicleIdForTier } from "@/lib/fleet-tiers";
 
 interface FleetVehicle {
   id: string;
@@ -34,14 +35,41 @@ const DiscoverFleet = () => {
   });
 
   useEffect(() => {
-    fetch("/api/fleet")
+    // Home page shows the same vehicles, order, names and photos as the app's home fleet.
+    type AppTier = { tierId: string; title: string; category: string; imageUrl: string; seating: string; luggage: string };
+    const loadWebsiteFleet = () =>
+      fetch("/api/fleet")
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.success && data.vehicles) {
+            setFleetData(
+              data.vehicles
+                .filter((v: { id: string }) => !CODE_ONLY_VEHICLE_IDS.includes(v.id))
+                .map((v: { id: string; name: string }) => ({ ...v, name: siteVehicleName(v.id, v.name) }))
+            );
+          }
+        });
+    fetch("/api/app-fleet?home=1")
       .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.vehicles) {
-          setFleetData(data.vehicles);
-        }
+      .then((data: { success?: boolean; vehicles?: AppTier[] }) => {
+        if (!data?.success || !Array.isArray(data.vehicles) || data.vehicles.length === 0) return loadWebsiteFleet();
+        setFleetData(
+          data.vehicles.map((t) => {
+            const id = vehicleIdForTier(t.tierId);
+            const site = siteFleet.find((v) => v.id === id);
+            return {
+              id,
+              name: t.title,
+              category: t.category,
+              imageUrl: t.imageUrl,
+              // Same wording as the website fleet, e.g. "6 maximum, 5 comfortable".
+              seating: site?.seating || t.seating,
+              luggage: site?.luggage || t.luggage,
+            };
+          })
+        );
       })
-      .catch(() => {})
+      .catch(() => loadWebsiteFleet().catch(() => {}))
       .finally(() => setLoading(false));
   }, []);
 
@@ -261,7 +289,7 @@ const DiscoverFleet = () => {
                 draggable={false}
                 onDragStart={(e) => e.preventDefault()}
                 onClick={onCardClick}
-                className="snap-start shrink-0 w-[78%] sm:w-[46%] md:w-[31%] lg:w-[23.5%] flex flex-col bg-white border border-gray-200 rounded-2xl overflow-hidden hover:border-[#C9A063]/50 hover:shadow-[0_12px_40px_rgba(0,0,0,0.08)] transition-shadow duration-300 group"
+                className="snap-start shrink-0 w-[78%] sm:w-[46%] md:w-[31%] lg:w-[23.5%] flex flex-col bg-white border border-gray-200 rounded-2xl overflow-hidden"
               >
                 <div className="px-5 pt-5 pb-2">
                   <span className="text-gray-900 text-lg font-bold block leading-tight tracking-tight">
@@ -278,7 +306,7 @@ const DiscoverFleet = () => {
                     <img
                       src={vehicle.imageUrl}
                       alt={fleetDisplayName(vehicle.name)}
-                      className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
+                      className="w-full h-full object-contain"
                       draggable={false}
                     />
                   </div>

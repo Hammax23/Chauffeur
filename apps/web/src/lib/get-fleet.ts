@@ -1,4 +1,4 @@
-import { fleetData, type FleetVehicle, type FleetCategory } from "@/data/fleet";
+import { fleetData, CODE_ONLY_VEHICLE_IDS, type FleetVehicle, type FleetCategory } from "@/data/fleet";
 
 /**
  * Public fleet list. Reads active vehicles from the database (managed via the
@@ -22,7 +22,7 @@ async function loadFleetFromDatabase(): Promise<FleetVehicle[] | null> {
 
     if (!rows.length) return null;
 
-    return rows.map((row) => ({
+    const fromRows: FleetVehicle[] = rows.map((row) => ({
       id: row.vehicleId,
       name: row.name,
       dropdownName: row.dropdownName,
@@ -38,6 +38,9 @@ async function loadFleetFromDatabase(): Promise<FleetVehicle[] | null> {
       extraKmRate:
         row.extraKmRate > 0 ? row.extraKmRate : row.pricePerKm > 0 ? row.pricePerKm : 3.2,
     }));
+    const have = new Set(fromRows.map((v) => v.id));
+    const extras = fleetData.filter((v) => CODE_ONLY_VEHICLE_IDS.includes(v.id) && !have.has(v.id));
+    return [...fromRows, ...extras];
   } catch {
     // DB offline or table missing — use static fleet.ts on public pages
     return null;
