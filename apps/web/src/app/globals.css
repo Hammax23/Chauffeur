@@ -521,3 +521,47 @@ body {
     opacity: 0.7;
   }
 }
+
+/* ---- Hero winter snowfall (landing only) ---- */
+.hero-snowfall {
+  mix-blend-mode: screen;
+}
+
+.hero-snowflake {
+  position: absolute;
+  top: -12px;
+  border-radius: 9999px;
+  will-change: transform, opacity;
+  animation-name: hero-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes hero-snow-fall {
+  0% {
+    transform: translate3d(0, -8vh, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: var(--flake-opacity, 0.55);
+  }
+  92% {
+    opacity: var(--flake-opacity, 0.55);
+  }
+  100% {
+    transform: translate3d(var(--drift, 0px), 108vh, 0);
+    opacity: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero-snowflake:nth-child(n + 28) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-snowfall {
+    display: none;
+  }
+}

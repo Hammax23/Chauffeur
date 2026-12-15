@@ -9,6 +9,7 @@ import { useGoogleMaps } from '@/components/GoogleMapsProvider';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import { APP_HOURLY_DURATIONS, APP_MIN_HOURLY_HOURS } from '@/lib/reservation-pricing';
+import HeroSnowfall from '@/components/HeroSnowfall';
 
 const heroServices = [
   { title: "Airport Transfers", href: "/services/airport-transfers", image: "/heropics/airport2.png" },
@@ -121,6 +122,7 @@ const HeroSection = () => {
         <source src="/cover.mp4" type="video/mp4" />
       </video>
       <div className="absolute inset-0 bg-black/60"></div>
+      <HeroSnowfall />
 
       <div className="relative z-10 flex flex-col min-h-screen pt-[100px] sm:pt-[110px]">
         <div className="max-w-[1600px] mx-auto w-full px-8">
