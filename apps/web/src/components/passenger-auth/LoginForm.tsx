@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
+import { safeAuthNextPath } from "@/lib/auth-next";
 import AuthShell from "./AuthShell";
 import { loginPassenger, saveSession } from "./api";
 import SocialButtons, { Divider } from "./SocialButtons";
@@ -10,6 +11,16 @@ import { Checkbox, ErrorText, Field, Heading, Submit } from "./ui";
 
 export default function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = useMemo(
+    () => safeAuthNextPath(searchParams.get("next"), "/account"),
+    [searchParams]
+  );
+  const registerHref =
+    nextPath !== "/account"
+      ? `/register?next=${encodeURIComponent(nextPath)}`
+      : "/register";
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
@@ -24,7 +35,7 @@ export default function LoginForm() {
     const res = await loginPassenger({ email: email.trim(), password });
     if (res.success && res.token && res.customer) {
       saveSession(res.token, res.customer, remember);
-      router.push("/account");
+      router.push(nextPath);
       return;
     }
     setBusy(false);
@@ -43,7 +54,7 @@ export default function LoginForm() {
       footer={
         <>
           Don&apos;t have an account?{" "}
-          <Link href="/register" className="font-bold text-[#8B6914] underline underline-offset-2">
+          <Link href={registerHref} className="font-bold text-[#8B6914] underline underline-offset-2">
             Register Here
           </Link>
         </>
@@ -85,7 +96,7 @@ export default function LoginForm() {
       </form>
 
       <Divider>or sign in with</Divider>
-      <SocialButtons />
+      <SocialButtons nextPath={nextPath} />
     </AuthShell>
   );
 }

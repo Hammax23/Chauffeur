@@ -21,6 +21,7 @@ import {
 import TopNav from "@/components/TopNav";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import { useSession } from "@/components/passenger-auth/api";
 
 export const THANK_YOU_STORAGE_KEY = "sarj:reservation-thank-you";
 
@@ -53,6 +54,9 @@ const NEXT_STEPS = [
 
 /** Full-page thank-you shown after a reservation is submitted successfully. */
 export default function ReservationThankYou(p: ThankYouProps) {
+  const session = useSession();
+  const signedIn = !!session?.token;
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
   }, []);
@@ -186,13 +190,26 @@ export default function ReservationThankYou(p: ThankYouProps) {
 
           {/* Actions */}
           <div className="flex flex-col items-center gap-3 border-t border-gray-100 p-6 sm:flex-row sm:justify-center sm:p-9">
+            {signedIn ? (
+              <Link
+                href="/account/rides"
+                className={`inline-flex w-full items-center justify-center gap-2 rounded-full ${GOLD} px-8 py-3.5 text-[13px] font-semibold text-black shadow-md shadow-[#C9A063]/25 transition hover:shadow-lg hover:shadow-[#C9A063]/40 sm:w-auto`}
+              >
+                View in My rides
+                <ArrowRight className="h-4 w-4" strokeWidth={2.5} />
+              </Link>
+            ) : null}
             {p.bookingId && (
               <Link
                 href={`/track/${encodeURIComponent(p.bookingId)}`}
-                className={`inline-flex w-full items-center justify-center gap-2 rounded-full ${GOLD} px-8 py-3.5 text-[13px] font-semibold text-black shadow-md shadow-[#C9A063]/25 transition hover:shadow-lg hover:shadow-[#C9A063]/40 sm:w-auto`}
+                className={`inline-flex w-full items-center justify-center gap-2 rounded-full ${
+                  signedIn
+                    ? "border border-gray-300 bg-white text-gray-900 hover:border-black hover:bg-black hover:text-white"
+                    : `${GOLD} text-black shadow-md shadow-[#C9A063]/25 hover:shadow-lg hover:shadow-[#C9A063]/40`
+                } px-8 py-3.5 text-[13px] font-semibold transition sm:w-auto`}
               >
                 Track your ride
-                <ArrowRight className="h-4 w-4" strokeWidth={2.5} />
+                {!signedIn ? <ArrowRight className="h-4 w-4" strokeWidth={2.5} /> : null}
               </Link>
             )}
             {/* Full navigation so the booking form starts fresh */}

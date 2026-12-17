@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { v2 as cloudinary } from "cloudinary";
-import { getCustomerFromRequest } from "@/lib/customer-auth";
+import {
+  customerAuthFailurePayload,
+  getActiveCustomerFromRequest,
+  getCustomerFromRequest,
+} from "@/lib/customer-auth";
 import { verifyDriverToken } from "@/lib/driver-auth";
 import { verifyAdminAuth } from "@/lib/admin-auth";
 
@@ -15,20 +19,37 @@ const DOCUMENT_TYPES = [...IMAGE_TYPES, "application/pdf"];
 
 type UploaderRole = "customer" | "driver" | "admin";
 
-async function resolveUploader(request: NextRequest): Promise<UploaderRole | null> {
-  if (await verifyDriverToken(request)) return "driver";
+async function resolveUploader(
+  request: NextRequest
+): Promise<
+  | { role: UploaderRole }
+  | { error: NextResponse }
+  | null
+> {
+  if (await verifyDriverToken(request)) return { role: "driver" };
   const admin = await verifyAdminAuth(request);
-  if (admin.authenticated) return "admin";
-  if (getCustomerFromRequest(request)) return "customer";
+  if (admin.authenticated) return { role: "admin" };
+
+  // Passenger JWT present → require active (not blocked/deactivated) account.
+  if (getCustomerFromRequest(request)) {
+    const auth = await getActiveCustomerFromRequest(request);
+    if (!auth.ok) {
+      const fail = customerAuthFailurePayload(auth.reason);
+      return { error: NextResponse.json(fail.body, { status: fail.status }) };
+    }
+    return { role: "customer" };
+  }
   return null;
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const role = await resolveUploader(request);
-    if (!role) {
+    const resolved = await resolveUploader(request);
+    if (!resolved) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
+    if ("error" in resolved) return resolved.error;
+    const { role } = resolved;
 
     const formData = await request.formData();
     const file = formData.get("file") as File;

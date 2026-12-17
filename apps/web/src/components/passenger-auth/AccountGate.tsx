@@ -8,7 +8,19 @@ import { clearSession, readSession, type PassengerSession } from "./api";
 import { Heading, outlineButton, primaryButton, textButton } from "./ui";
 
 /** Shown after sign-up, and on /account for a signed-in passenger. */
-export function SignedIn({ firstName, isNew, onSignOut }: { firstName: string; isNew?: boolean; onSignOut: () => void }) {
+export function SignedIn({
+  firstName,
+  isNew,
+  onSignOut,
+  continueHref,
+}: {
+  firstName: string;
+  isNew?: boolean;
+  onSignOut: () => void;
+  /** After register from booking flow — e.g. /reservation */
+  continueHref?: string;
+}) {
+  const resumeBooking = continueHref && continueHref.startsWith("/reservation");
   const next = [
     ["My rides", "Upcoming and past trips", "/account/rides"],
     ["Receipts", "Fare details for completed rides", "/account/receipts"],
@@ -25,11 +37,11 @@ export function SignedIn({ firstName, isNew, onSignOut }: { firstName: string; i
         sub={isNew ? "Your passenger account is ready." : "You're signed in."}
       />
       <div className="mb-5 space-y-2.5">
-        <Link href="/reservation" className={primaryButton}>
-          Book a ride
+        <Link href={resumeBooking ? continueHref! : "/reservation"} className={primaryButton}>
+          {resumeBooking ? "Continue booking" : "Book a ride"}
         </Link>
-        <Link href="/" className={outlineButton}>
-          Go to home
+        <Link href={resumeBooking ? "/account" : "/"} className={outlineButton}>
+          {resumeBooking ? "Go to My account" : "Go to home"}
         </Link>
       </div>
       <ul className="mb-3 space-y-2">

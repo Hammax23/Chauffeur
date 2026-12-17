@@ -25,6 +25,10 @@ import {
   sendTransactionalEmail,
 } from "@/lib/email-delivery";
 import prisma from "@/lib/prisma";
+import {
+  customerAuthFailurePayload,
+  getActiveCustomerFromRequest,
+} from "@/lib/customer-auth";
 
 const getStripe = () => new Stripe(process.env.STRIPE_SECRET_KEY!);
 
@@ -66,6 +70,48 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    /**
+     * Passenger session (website login). Only bind ownership when this is a public
+     * booking — staff Custom Reservation must never attach a browser passenger JWT.
+     * customerId is derived only from verified JWT (never from body.customerId).
+     */
+    let sessionCustomerId: string | null = null;
+    if (!wantsSkipTurnstile) {
+      const authHeader = request.headers.get("authorization");
+      if (authHeader?.startsWith("Bearer ")) {
+        const auth = await getActiveCustomerFromRequest(request);
+        if (!auth.ok) {
+          if (auth.reason === "unauthorized") {
+            return NextResponse.json(
+              { error: "Your session expired. Please sign in again.", code: "SESSION_EXPIRED" },
+              { status: 401 }
+            );
+          }
+          const fail = customerAuthFailurePayload(auth.reason);
+          return NextResponse.json(
+            { ...fail.body, error: fail.body.error || "Unable to book with this account." },
+            { status: fail.status }
+          );
+        }
+        sessionCustomerId = auth.customer.id;
+
+        const owed = await prisma.customer.findUnique({
+          where: { id: auth.customer.id },
+          select: { outstandingBalance: true },
+        });
+        if ((owed?.outstandingBalance || 0) > 0.009) {
+          return NextResponse.json(
+            {
+              error: `Outstanding balance of $${Number(owed?.outstandingBalance || 0).toFixed(2)} CAD must be paid in the SARJ app before booking again.`,
+              code: "OUTSTANDING_BALANCE",
+              outstandingBalance: owed?.outstandingBalance || 0,
+            },
+            { status: 402 }
+          );
+        }
+      }
+    }
+
     // Saved as typed; the email templates and React escape it when shown.
     const firstName = cleanText(body.firstName);
     const lastName = cleanText(body.lastName);
@@ -74,9 +120,9 @@ export async function POST(request: NextRequest) {
     const email = emailRecipients[0] || "";
     const phone = cleanText(body.phone);
 
-    // Block public web bookings when the matching app customer has unpaid balance.
+    // Guest (no JWT): block when contact email belongs to a customer with unpaid balance.
     // Staff (skipTurnstile) may still create for ops override.
-    if (!wantsSkipTurnstile && email) {
+    if (!wantsSkipTurnstile && !sessionCustomerId && email) {
       const owed = await prisma.customer.findFirst({
         where: { email: { equals: email, mode: "insensitive" } },
         select: { outstandingBalance: true },
@@ -84,7 +130,7 @@ export async function POST(request: NextRequest) {
       if ((owed?.outstandingBalance || 0) > 0.009) {
         return NextResponse.json(
           {
-            error: `Outstanding balance of $${Number(owed?.outstandingBalance || 0).toFixed(2)} CAD must be paid in the app before booking again.`,
+            error: `Outstanding balance of $${Number(owed?.outstandingBalance || 0).toFixed(2)} CAD must be paid in the SARJ app before booking again.`,
             code: "OUTSTANDING_BALANCE",
             outstandingBalance: owed?.outstandingBalance || 0,
           },
@@ -283,6 +329,35 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ error: "Payment amount does not match booking total." }, { status: 400 });
         }
 
+        if (
+          sessionCustomerId &&
+          paymentIntent.metadata?.customerId &&
+          paymentIntent.metadata.customerId !== sessionCustomerId
+        ) {
+          return NextResponse.json(
+            { error: "Payment does not match this account.", code: "PAYMENT_ACCOUNT_MISMATCH" },
+            { status: 400 }
+          );
+        }
+
+        if (paymentIntent.metadata?.bookingId) {
+          return NextResponse.json(
+            { error: "This payment has already been used.", code: "PAYMENT_ALREADY_USED" },
+            { status: 400 }
+          );
+        }
+
+        const alreadyUsedPi = await prisma.reservation.findFirst({
+          where: { stripePaymentIntentId: stripePaymentIntentId },
+          select: { id: true },
+        });
+        if (alreadyUsedPi) {
+          return NextResponse.json(
+            { error: "This payment has already been used.", code: "PAYMENT_ALREADY_USED" },
+            { status: 400 }
+          );
+        }
+
         paymentStatus = "PAID";
 
         const paymentMethod = paymentIntent.payment_method as Stripe.PaymentMethod | null;
@@ -473,7 +548,24 @@ export async function POST(request: NextRequest) {
       paymentStatus,
       routeDistanceValue: routeDistanceValue > 0 ? routeDistanceValue : undefined,
       bookingSource: wantsSkipTurnstile ? "CUSTOM" : "WEB",
+      customerId: sessionCustomerId,
     });
+
+    if (!wantsSkipTurnstile && resolvedPaymentIntentId && paymentStatus === "PAID") {
+      try {
+        const stripe = getStripe();
+        const pi = await stripe.paymentIntents.retrieve(resolvedPaymentIntentId);
+        await stripe.paymentIntents.update(resolvedPaymentIntentId, {
+          metadata: {
+            ...pi.metadata,
+            bookingId,
+            ...(sessionCustomerId ? { customerId: sessionCustomerId } : {}),
+          },
+        });
+      } catch (metaError) {
+        console.error("[reservation] failed to stamp payment intent:", metaError);
+      }
+    }
 
     const { maybeBroadcastNewReservation } = await import("@/lib/live-auto");
     await maybeBroadcastNewReservation(bookingId);

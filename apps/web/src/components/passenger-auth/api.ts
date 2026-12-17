@@ -70,8 +70,22 @@ function forget() {
   window.sessionStorage.removeItem(SESSION_KEY);
 }
 
+/** Wipe passenger JWT + any ephemeral booking PII left in browser storage. */
 export function clearSession() {
   forget();
+  try {
+    window.sessionStorage.removeItem("sarj:reservation-thank-you");
+    const doomed: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const key = window.sessionStorage.key(i);
+      if (key && (key.startsWith("sarj:thankyou") || key.startsWith("sarj.passenger"))) {
+        doomed.push(key);
+      }
+    }
+    for (const key of doomed) window.sessionStorage.removeItem(key);
+  } catch {
+    /* private mode / blocked storage */
+  }
   window.dispatchEvent(new Event(SESSION_EVENT));
 }
 
@@ -207,6 +221,40 @@ export function resetPassword(resetToken: string, newPassword: string) {
 
 /** @deprecated Prefer named helpers above — kept for any leftover callers. */
 export { postAuth };
+
+/**
+ * Upload a profile image (JPG/PNG/WebP ≤5MB) via `/api/upload`.
+ * Returns a Cloudinary HTTPS URL — persist with PATCH /customer/profile `{ photo }`.
+ */
+export async function uploadPassengerPhoto(
+  file: File
+): Promise<{ success: true; url: string } | { success: false; error: string }> {
+  try {
+    const token = readSession()?.token;
+    if (!token) return { success: false, error: "Please sign in again." };
+    if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.type)) {
+      return { success: false, error: "Use a JPG, PNG, or WebP image." };
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      return { success: false, error: "Image must be 5MB or smaller." };
+    }
+    const form = new FormData();
+    form.append("file", file);
+    form.append("type", "customer");
+    const res = await fetch("/api/upload", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+      cache: "no-store",
+    });
+    if (res.status === 401) clearSession();
+    const data = (await res.json()) as { success?: boolean; url?: string; error?: string };
+    if (res.ok && data.success && data.url) return { success: true, url: data.url };
+    return { success: false, error: data.error || "Upload failed. Please try again." };
+  } catch {
+    return { success: false, error: "Connection problem. Check your internet and try again." };
+  }
+}
 
 /** Calls a signed-in `/api/customer/*` route. A rejected token signs the passenger out. */
 export async function customerFetch<T = Record<string, unknown>>(

@@ -172,6 +172,8 @@ export interface StripePaymentProps {
   onError: (error: string) => void;
   onCardComplete?: (complete: boolean) => void;
   metadata?: Record<string, string>;
+  /** Passenger JWT when signed in — server attaches customerId and enforces balance/block. */
+  authToken?: string | null;
 }
 
 export default function StripePayment({
@@ -193,6 +195,7 @@ export default function StripePayment({
   onError,
   onCardComplete,
   metadata,
+  authToken,
 }: StripePaymentProps) {
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -224,9 +227,12 @@ export default function StripePayment({
     setLoading(true);
     setError(null);
 
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+
     fetch("/api/create-payment-intent", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         amount: amountCents,
         vehicleId,
@@ -244,10 +250,21 @@ export default function StripePayment({
         metadata,
       }),
     })
-      .then((res) => res.json())
-      .then((data) => {
+      .then(async (res) => {
+        const data = await res.json();
+        if (res.status === 401 || data.code === "SESSION_EXPIRED") {
+          const { clearSession } = await import("@/components/passenger-auth/api");
+          clearSession();
+        }
+        return { res, data };
+      })
+      .then(({ res, data }) => {
         if (data.error) {
-          setError(data.error);
+          setError(
+            data.code === "SESSION_EXPIRED" || res.status === 401
+              ? "Your session expired. Sign in again, or continue booking as a guest."
+              : data.error
+          );
           setClientSecret(null);
         } else {
           setClientSecret(data.clientSecret);
@@ -272,6 +289,7 @@ export default function StripePayment({
     pickupLocation,
     email,
     metadata,
+    authToken,
     onCardComplete,
   ]);
 

@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo, Suspense, type CSSProperties } from "react";
 import { bookingFleetLikeApp, resolveVehicleParam } from "@/lib/fleet-tiers";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { 
   MapPin, 
@@ -40,6 +40,14 @@ import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import StripePayment from "@/components/StripePayment";
 import Turnstile from "@/components/Turnstile";
+import {
+  clearSession,
+  customerFetch,
+  readSession,
+  updateSessionCustomer,
+  useSession,
+} from "@/components/passenger-auth/api";
+import { splitPhoneForBookingForm } from "@/lib/phone-us-ca";
 import { fleetData, RESERVATION_HIDE_HOURLY_RATE_IDS, RESERVATION_EXCLUDED_VEHICLE_IDS, getFleetForReservation, type FleetVehicle, type FleetCategory } from "@/data/fleet";
 import {
   calculateReservationPricing,
@@ -78,7 +86,18 @@ const PAYMENTS_DISABLED = false;
 
 function ReservationPageContent() {
   const searchParams = useSearchParams();
+  const pathname = usePathname();
   const { isLoaded: mapsLoaded } = useGoogleMaps();
+  const passengerSession = useSession();
+  const passengerToken = passengerSession?.token || null;
+  const contactPrefillDone = useRef(false);
+  /** Tracks signed-in customer so logout / account-switch can wipe contact PII. */
+  const lastCustomerIdRef = useRef<string | null>(null);
+  const loginNextHref = useMemo(() => {
+    const qs = searchParams.toString();
+    const path = `${pathname || "/reservation"}${qs ? `?${qs}` : ""}`;
+    return `/login?next=${encodeURIComponent(path)}`;
+  }, [pathname, searchParams]);
   
   const [currentStep, setCurrentStep] = useState(1);
   const [stops, setStops] = useState<string[]>([]);
@@ -185,6 +204,96 @@ function ReservationPageContent() {
       .catch(() => {});
   }, []);
 
+  // Prefill Contact from signed-in account; wipe on logout / switch so the next person never sees PII.
+  useEffect(() => {
+    if (passengerSession === undefined) return; // still hydrating
+
+    const customerId = passengerSession?.customer?.id ?? null;
+    const prevId = lastCustomerIdRef.current;
+
+    if (!customerId) {
+      if (prevId) {
+        setFirstName("");
+        setLastName("");
+        setEmail("");
+        setPhone("");
+        setEmailLockedToAccount(false);
+        setUseAlternateReceiptEmail(false);
+        setAccountBlockMessage("");
+        contactPrefillDone.current = false;
+      }
+      lastCustomerIdRef.current = null;
+      return;
+    }
+
+    const switchedAccount = !!prevId && prevId !== customerId;
+    if (switchedAccount) {
+      contactPrefillDone.current = false;
+      setUseAlternateReceiptEmail(false);
+      setAccountBlockMessage("");
+    }
+    lastCustomerIdRef.current = customerId;
+
+    const apply = (
+      c: {
+        firstName?: string;
+        lastName?: string;
+        email?: string;
+        phone?: string | null;
+      },
+      force = false
+    ) => {
+      if (c.firstName) setFirstName((v) => (force || !v ? c.firstName || "" : v));
+      if (c.lastName) setLastName((v) => (force || !v ? c.lastName || "" : v));
+      if (c.email) {
+        setEmail((v) => (force || !v ? c.email || "" : v));
+        setEmailLockedToAccount(true);
+      }
+      if (c.phone) {
+        const parts = splitPhoneForBookingForm(c.phone);
+        setPhone((v) => (force || !v ? parts.national : v));
+        if (force || !prevId) {
+          setCountryCode(parts.countryCode);
+          setCountryFlag(parts.flagCode);
+        }
+      }
+    };
+
+    if (!contactPrefillDone.current) {
+      apply(passengerSession.customer, switchedAccount);
+      contactPrefillDone.current = true;
+    }
+
+    void customerFetch<{ success?: boolean; customer?: typeof passengerSession.customer }>("profile")
+      .then((res) => {
+        if (res?.customer) {
+          apply(res.customer, switchedAccount);
+          // Keep navbar avatar / session fields fresh (e.g. photo uploaded elsewhere).
+          updateSessionCustomer(res.customer);
+        }
+      })
+      .catch(() => {});
+
+    void customerFetch<{ success?: boolean; outstandingBalance?: number; error?: string; code?: string }>(
+      "outstanding"
+    )
+      .then((res) => {
+        if (res?.code === "ACCOUNT_BLOCKED" || res?.code === "ACCOUNT_DEACTIVATED") {
+          setAccountBlockMessage(res.error || "This account cannot book right now.");
+          return;
+        }
+        const owed = Number(res?.outstandingBalance || 0);
+        if (owed > 0.009) {
+          setAccountBlockMessage(
+            `Outstanding balance of $${owed.toFixed(2)} CAD must be paid in the SARJ app before booking again.`
+          );
+        } else {
+          setAccountBlockMessage("");
+        }
+      })
+      .catch(() => setAccountBlockMessage(""));
+  }, [passengerSession]);
+
   // Pre-select vehicle from URL (e.g. Discover Fleet card)
   useEffect(() => {
     const vehicleIdParam = searchParams.get("vehicleId");
@@ -249,6 +358,10 @@ function ReservationPageContent() {
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  /** When signed in, account email is locked unless customer opts into a receipt override. */
+  const [emailLockedToAccount, setEmailLockedToAccount] = useState(false);
+  const [useAlternateReceiptEmail, setUseAlternateReceiptEmail] = useState(false);
+  const [accountBlockMessage, setAccountBlockMessage] = useState("");
   const [tripPurpose, setTripPurpose] = useState<TripPurpose>("PERSONAL");
   const [companyName, setCompanyName] = useState("");
   const [companyCardConfirmed, setCompanyCardConfirmed] = useState(false);
@@ -412,9 +525,13 @@ function ReservationPageContent() {
       const mergedSpecialRequirements = [parcelExtra, specialRequirements.trim()]
         .filter(Boolean)
         .join("\n");
+      const token = readSession()?.token || passengerToken;
       const res = await fetch("/api/reservation", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           firstName, lastName, email, phone, phoneCode: countryCode,
           serviceType,
@@ -451,7 +568,18 @@ function ReservationPageContent() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.details || data.error || "Failed to save reservation");
+      if (!res.ok) {
+        if (res.status === 401 || data.code === "SESSION_EXPIRED") {
+          clearSession();
+        }
+        const msg =
+          data.code === "OUTSTANDING_BALANCE"
+            ? data.error
+            : data.code === "SESSION_EXPIRED" || res.status === 401
+              ? "Your session expired. Sign in again, or continue as a guest with your contact details."
+              : data.details || data.error || "Failed to save reservation";
+        throw new Error(msg);
+      }
       if (typeof data.bookingId === "string") setBookingRef(data.bookingId);
       if (data.emailSent) {
         setEmailSent(true);
@@ -468,7 +596,7 @@ function ReservationPageContent() {
     } finally {
       setEmailSending(false);
     }
-  }, [firstName, lastName, email, phone, countryCode, serviceType, tripPurpose, companyName, businessReady, bookingMode, transferType, adultsCount, childrenCount, hourlyDuration, returnDateTime, pickupLocation, dropoffLocation, stops, pickupDateTime, selectedVehicle, passengersCount, childSeatCount, childSeatType, etr407, meetGreet, bouquetFlowers, specialRequirements, recipientName, recipientPhone, parcelWeight, parcelNote, routeDistance, routeDuration, routePrice, routeDistanceValue, gratuityPercent, airlineName, flightNumber, flightNote, billingAddress, zipCode, purchaseOrder, deptNumber, checkoutPaymentMethod, turnstileToken, resolveVehicle]);
+  }, [firstName, lastName, email, phone, countryCode, serviceType, tripPurpose, companyName, businessReady, bookingMode, transferType, adultsCount, childrenCount, hourlyDuration, returnDateTime, pickupLocation, dropoffLocation, stops, pickupDateTime, selectedVehicle, passengersCount, childSeatCount, childSeatType, etr407, meetGreet, bouquetFlowers, specialRequirements, recipientName, recipientPhone, parcelWeight, parcelNote, routeDistance, routeDuration, routePrice, routeDistanceValue, gratuityPercent, airlineName, flightNumber, flightNote, billingAddress, zipCode, purchaseOrder, deptNumber, checkoutPaymentMethod, turnstileToken, resolveVehicle, passengerToken]);
 
   const confirmCashReservation = useCallback(async () => {
     if (!termsAccepted || !turnstileToken || emailSending || !businessReady) return;
@@ -489,9 +617,13 @@ function ReservationPageContent() {
       const mergedSpecialRequirements = [parcelExtra, specialRequirements.trim()]
         .filter(Boolean)
         .join("\n");
+      const token = readSession()?.token || passengerToken;
       const res = await fetch("/api/reservation", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           firstName, lastName, email, phone, phoneCode: countryCode,
           serviceType,
@@ -527,7 +659,18 @@ function ReservationPageContent() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.details || data.error || "Failed to confirm reservation");
+      if (!res.ok) {
+        if (res.status === 401 || data.code === "SESSION_EXPIRED") {
+          clearSession();
+        }
+        const msg =
+          data.code === "OUTSTANDING_BALANCE"
+            ? data.error
+            : data.code === "SESSION_EXPIRED" || res.status === 401
+              ? "Your session expired. Sign in again, or continue as a guest with your contact details."
+              : data.details || data.error || "Failed to confirm reservation";
+        throw new Error(msg);
+      }
       if (typeof data.bookingId === "string") setBookingRef(data.bookingId);
       setPaymentSuccess(true);
       if (data.emailSent) {
@@ -547,7 +690,7 @@ function ReservationPageContent() {
     } finally {
       setEmailSending(false);
     }
-  }, [termsAccepted, turnstileToken, emailSending, resolveVehicle, selectedVehicle, firstName, lastName, email, phone, countryCode, serviceType, tripPurpose, companyName, businessReady, bookingMode, transferType, adultsCount, childrenCount, hourlyDuration, returnDateTime, pickupLocation, dropoffLocation, stops, pickupDateTime, passengersCount, childSeatCount, childSeatType, etr407, meetGreet, bouquetFlowers, specialRequirements, recipientName, recipientPhone, parcelWeight, parcelNote, routeDistance, routeDuration, routePrice, routeDistanceValue, gratuityPercent, airlineName, flightNumber, flightNote, billingAddress, zipCode, purchaseOrder, deptNumber]);
+  }, [termsAccepted, turnstileToken, emailSending, resolveVehicle, selectedVehicle, firstName, lastName, email, phone, countryCode, serviceType, tripPurpose, companyName, businessReady, bookingMode, transferType, adultsCount, childrenCount, hourlyDuration, returnDateTime, pickupLocation, dropoffLocation, stops, pickupDateTime, passengersCount, childSeatCount, childSeatType, etr407, meetGreet, bouquetFlowers, specialRequirements, recipientName, recipientPhone, parcelWeight, parcelNote, routeDistance, routeDuration, routePrice, routeDistanceValue, gratuityPercent, airlineName, flightNumber, flightNote, billingAddress, zipCode, purchaseOrder, deptNumber, passengerToken]);
 
   // Store route data; price is recalculated via useEffect when vehicle or route changes
   const handleRouteCalculated = useCallback((distance: string, duration: string, distanceValue: number, durationValue: number) => {
@@ -1644,6 +1787,36 @@ function ReservationPageContent() {
                   {/* Step 3: Contact Information */}
                   {currentStep === 3 && (
                     <div className="space-y-3">
+                      {passengerSession?.customer ? (
+                        <div className="rounded-xl border border-[#C9A063]/35 bg-[#C9A063]/10 px-4 py-3 text-[13px] text-gray-800">
+                          <p className="font-semibold text-gray-900">
+                            Signed in as {passengerSession.customer.firstName}{" "}
+                            {passengerSession.customer.lastName}
+                          </p>
+                          <p className="mt-0.5 text-gray-600">
+                            This ride will appear in{" "}
+                            <Link href="/account/rides" className="font-semibold text-[#8B6914] underline underline-offset-2">
+                              My rides
+                            </Link>{" "}
+                            for your SARJ account.
+                          </p>
+                        </div>
+                      ) : passengerSession === null ? (
+                        <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-[13px] text-gray-700">
+                          Have an account?{" "}
+                          <Link
+                            href={loginNextHref}
+                            className="font-semibold text-[#8B6914] underline underline-offset-2"
+                          >
+                            Sign in for faster checkout
+                          </Link>
+                        </div>
+                      ) : null}
+                      {accountBlockMessage ? (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
+                          {accountBlockMessage}
+                        </div>
+                      ) : null}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <div>
                           <label className="block text-[11px] sm:text-[12px] font-semibold text-gray-500 uppercase tracking-wider mb-1">
@@ -1690,10 +1863,31 @@ function ReservationPageContent() {
                             required
                             placeholder="john.smith@example.com"
                             value={email}
+                            readOnly={emailLockedToAccount && !useAlternateReceiptEmail}
                             onChange={(e) => { setEmail(e.target.value); setStepError(""); }}
-                            className="w-full min-h-11 pl-9 pr-3 py-2.5 border border-gray-200 rounded-lg text-base text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#C9A063]/20 focus:border-[#C9A063] transition-all"
+                            className={`w-full min-h-11 pl-9 pr-3 py-2.5 border border-gray-200 rounded-lg text-base text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#C9A063]/20 focus:border-[#C9A063] transition-all ${
+                              emailLockedToAccount && !useAlternateReceiptEmail ? "bg-gray-50 text-gray-700" : ""
+                            }`}
                           />
                         </div>
+                        {emailLockedToAccount ? (
+                          <label className="mt-2 flex items-start gap-2 text-[12px] text-gray-600">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5 accent-[#1C1C1E]"
+                              checked={useAlternateReceiptEmail}
+                              onChange={(e) => {
+                                setUseAlternateReceiptEmail(e.target.checked);
+                                if (!e.target.checked && passengerSession?.customer?.email) {
+                                  setEmail(passengerSession.customer.email);
+                                }
+                              }}
+                            />
+                            <span>
+                              Use a different email for receipts on this trip only. The ride still stays on your SARJ account.
+                            </span>
+                          </label>
+                        ) : null}
                       </div>
 
                       <div>
@@ -1908,7 +2102,14 @@ function ReservationPageContent() {
                               gratuityPercent={gratuityPercent}
                               pickupLocation={pickupLocation}
                               email={email}
-                              disabled={!termsAccepted || !turnstileToken || emailSending || !businessReady}
+                              authToken={passengerToken}
+                              disabled={
+                                !termsAccepted ||
+                                !turnstileToken ||
+                                emailSending ||
+                                !businessReady ||
+                                !!accountBlockMessage
+                              }
                               onCardComplete={setCardDetailsComplete}
                               metadata={paymentMetadata}
                               beforeSubmit={

@@ -67,6 +67,11 @@ export interface ReservationData {
   bookingSource?: "CUSTOM" | "WEB" | "APP" | string;
   tripPurpose?: string | null;
   companyName?: string | null;
+  /**
+   * When set (from verified passenger JWT), always attach this account.
+   * Never trust a client-supplied id without auth — callers must derive it server-side.
+   */
+  customerId?: string | null;
 }
 
 // Driver interface for API compatibility
@@ -164,14 +169,21 @@ export async function addReservation(data: ReservationData) {
     distanceKm,
   });
 
-  // Link app account when the email already belongs to a customer (website → push).
-  const emailNorm = (data.email || "").trim().toLowerCase();
-  const linkedCustomer = emailNorm
-    ? await prisma.customer.findFirst({
+  // Prefer explicit customerId from verified session; else link by contact email (guest).
+  let linkedCustomerId =
+    typeof data.customerId === "string" && data.customerId.trim()
+      ? data.customerId.trim()
+      : null;
+  if (!linkedCustomerId) {
+    const emailNorm = (data.email || "").trim().toLowerCase();
+    if (emailNorm) {
+      const linkedCustomer = await prisma.customer.findFirst({
         where: { email: { equals: emailNorm, mode: "insensitive" } },
         select: { id: true },
-      })
-    : null;
+      });
+      linkedCustomerId = linkedCustomer?.id ?? null;
+    }
+  }
 
   const reservation = await prisma.reservation.create({
     data: {
@@ -219,7 +231,7 @@ export async function addReservation(data: ReservationData) {
       ...(data.bookingSource
         ? { bookingSource: String(data.bookingSource).trim().toUpperCase() }
         : {}),
-      ...(linkedCustomer ? { customerId: linkedCustomer.id } : {}),
+      ...(linkedCustomerId ? { customerId: linkedCustomerId } : {}),
     },
   });
   return reservation;

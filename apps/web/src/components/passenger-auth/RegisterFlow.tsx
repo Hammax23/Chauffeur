@@ -11,6 +11,7 @@ import {
   validateAuthPhone,
 } from "@/lib/phone-us-ca";
 import { normalizeReferralCode } from "@/lib/referral-code";
+import { safeAuthNextPath } from "@/lib/auth-next";
 import AuthShell from "./AuthShell";
 import { SignedIn } from "./AccountGate";
 import {
@@ -44,6 +45,7 @@ const RESEND_SECONDS = 30;
 export default function RegisterFlow() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const nextPath = safeAuthNextPath(searchParams.get("next"), "/account");
   const [step, setStep] = useState<Step>("phone");
   const [phone, setPhone] = useState("");
   const [phoneCheck, setPhoneCheck] = useState<PhoneCheck>("idle");
@@ -255,11 +257,15 @@ export default function RegisterFlow() {
         firstName={firstName.trim()}
         onSignOut={() => {
           clearSession();
-          router.push("/account");
+          router.push(nextPath);
         }}
+        continueHref={nextPath}
       />
     );
   }
+
+  const loginHref =
+    nextPath !== "/account" ? `/login?next=${encodeURIComponent(nextPath)}` : "/login";
 
   return (
     <AuthShell
@@ -267,7 +273,7 @@ export default function RegisterFlow() {
       footer={
         <>
           Already have an account?{" "}
-          <Link href="/login" className="font-bold text-[#8B6914] underline underline-offset-2">
+          <Link href={loginHref} className="font-bold text-[#8B6914] underline underline-offset-2">
             Sign In
           </Link>
         </>

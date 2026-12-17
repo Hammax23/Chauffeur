@@ -8,6 +8,12 @@ import {
 } from "@/lib/reservation-pricing";
 import { getPricingConfig } from "@/lib/get-pricing-config";
 import { getPublicFleet } from "@/lib/get-fleet";
+import {
+  customerAuthFailurePayload,
+  getActiveCustomerFromRequest,
+} from "@/lib/customer-auth";
+import prisma from "@/lib/prisma";
+import { ensureStripeCustomer } from "@/lib/stripe-customer";
 
 const getStripe = () => new Stripe(process.env.STRIPE_SECRET_KEY!);
 
@@ -43,6 +49,63 @@ export async function POST(request: NextRequest) {
     if (body.metadata && typeof body.metadata === "object") {
       for (const [key, value] of Object.entries(body.metadata)) {
         metadata[cleanText(key)] = cleanText(String(value));
+      }
+    }
+    // Never trust client-supplied customerId on the PaymentIntent.
+    delete metadata.customerId;
+
+    /** Optional passenger JWT — block charge early if account cannot book. */
+    let sessionCustomerId: string | null = null;
+    let stripeCustomerId: string | undefined;
+    const authHeader = request.headers.get("authorization");
+    if (authHeader?.startsWith("Bearer ")) {
+      const auth = await getActiveCustomerFromRequest(request);
+      if (!auth.ok) {
+        if (auth.reason === "unauthorized") {
+          return NextResponse.json(
+            { error: "Your session expired. Please sign in again.", code: "SESSION_EXPIRED" },
+            { status: 401 }
+          );
+        }
+        const fail = customerAuthFailurePayload(auth.reason);
+        return NextResponse.json(
+          { ...fail.body, error: fail.body.error || "Unable to pay with this account." },
+          { status: fail.status }
+        );
+      }
+      sessionCustomerId = auth.customer.id;
+
+      const owed = await prisma.customer.findUnique({
+        where: { id: auth.customer.id },
+        select: {
+          outstandingBalance: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+          stripeCustomerId: true,
+        },
+      });
+      if ((owed?.outstandingBalance || 0) > 0.009) {
+        return NextResponse.json(
+          {
+            error: `Outstanding balance of $${Number(owed?.outstandingBalance || 0).toFixed(2)} CAD must be paid in the SARJ app before booking again.`,
+            code: "OUTSTANDING_BALANCE",
+            outstandingBalance: owed?.outstandingBalance || 0,
+          },
+          { status: 402 }
+        );
+      }
+
+      try {
+        stripeCustomerId = await ensureStripeCustomer({
+          id: auth.customer.id,
+          email: owed?.email || auth.customer.email,
+          firstName: owed?.firstName,
+          lastName: owed?.lastName,
+          stripeCustomerId: owed?.stripeCustomerId,
+        });
+      } catch (e) {
+        console.error("[create-payment-intent] ensureStripeCustomer", e);
       }
     }
 
@@ -95,6 +158,7 @@ export async function POST(request: NextRequest) {
       currency,
       automatic_payment_methods: { enabled: true },
       receipt_email: email || undefined,
+      ...(stripeCustomerId ? { customer: stripeCustomerId } : {}),
       metadata: {
         ...metadata,
         vehicleId,
@@ -103,6 +167,7 @@ export async function POST(request: NextRequest) {
         distanceMeters: String(distanceMeters),
         hourlyDuration: String(hourlyDuration),
         gratuityPercent: String(gratuityPercent),
+        ...(sessionCustomerId ? { customerId: sessionCustomerId } : {}),
       },
     });
 

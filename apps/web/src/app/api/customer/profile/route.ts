@@ -3,6 +3,10 @@ import prisma from "@/lib/prisma";
 import jwt from "jsonwebtoken";
 import { getAppJwtSecret } from "@/lib/app-jwt-secret";
 import { customerInactiveHttpResponse } from "@/lib/customer-auth";
+import {
+  destroyOurCustomerPhoto,
+  isAllowedCustomerPhotoUrl,
+} from "@/lib/customer-photo";
 
 function getCustomerFromToken(req: NextRequest) {
   const authHeader = req.headers.get("authorization");
@@ -84,6 +88,7 @@ export async function PATCH(req: NextRequest) {
       where: { id: tokenData.id },
       select: {
         id: true,
+        photo: true,
         accountStatus: true,
         deactivatedAt: true,
         oauthProvider: true,
@@ -115,8 +120,24 @@ export async function PATCH(req: NextRequest) {
     if (city !== undefined) {
       updateData.city = typeof city === "string" ? city.trim() || null : null;
     }
+
+    let nextPhoto: string | null | undefined;
     if (photo !== undefined) {
-      updateData.photo = typeof photo === "string" ? photo || null : null;
+      if (photo === null || photo === "") {
+        nextPhoto = null;
+        updateData.photo = null;
+      } else if (typeof photo === "string" && isAllowedCustomerPhotoUrl(photo)) {
+        nextPhoto = photo.trim();
+        updateData.photo = nextPhoto;
+      } else {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Invalid profile photo. Upload a photo from Account settings.",
+          },
+          { status: 400 }
+        );
+      }
     }
 
     if (Object.keys(updateData).length === 0) {
@@ -139,6 +160,15 @@ export async function PATCH(req: NextRequest) {
         photo: true,
       },
     });
+
+    // Drop previous Cloudinary asset when replaced or removed (OAuth avatars left alone).
+    if (
+      nextPhoto !== undefined &&
+      existing.photo &&
+      existing.photo !== nextPhoto
+    ) {
+      void destroyOurCustomerPhoto(existing.photo);
+    }
 
     return NextResponse.json({
       success: true,

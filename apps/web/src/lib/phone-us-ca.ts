@@ -85,6 +85,32 @@ export function formatUsCanadaE164(input: string): string | null {
   return `+1${national}`;
 }
 
+/**
+ * Split stored E.164 (or loose phone) into booking-form country dial + national digits.
+ * Defaults to +1 / NANP when unclear.
+ */
+export function splitPhoneForBookingForm(input: string): {
+  countryCode: string;
+  national: string;
+  flagCode: "ca" | "us" | "gb" | "fr" | "de";
+} {
+  const e164 = formatAuthPhoneE164(input) || normalizeE164(input) || "";
+  if (e164.startsWith("+1") && e164.length >= 12) {
+    return { countryCode: "+1", national: e164.slice(2, 12), flagCode: "ca" };
+  }
+  if (e164.startsWith("+44")) {
+    return { countryCode: "+44", national: e164.slice(3), flagCode: "gb" };
+  }
+  if (e164.startsWith("+33")) {
+    return { countryCode: "+33", national: e164.slice(3), flagCode: "fr" };
+  }
+  if (e164.startsWith("+49")) {
+    return { countryCode: "+49", national: e164.slice(3), flagCode: "de" };
+  }
+  const national = normalizeNanpNationalNumber(input);
+  return { countryCode: "+1", national, flagCode: "ca" };
+}
+
 /** Display helper for auth screens (matches mobile). */
 export function formatAuthPhoneDisplay(input: string): string {
   const e164 = formatAuthPhoneE164(input) || normalizeE164(input);

@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
         customer: stripeCustomerId,
         payment_method_types: ["card"],
         usage: "off_session",
-        metadata: { appCustomerId: customer.id, source: "app_wallet" },
+        metadata: { appCustomerId: customer.id, source: "customer_wallet" },
       }),
       createCustomerEphemeralKey(stripeCustomerId, stripe),
     ]);

@@ -20,9 +20,43 @@ const ON_DARK = `${BUTTON} border-[#C9A063]/70 bg-white/[0.06] text-[#F0E6D3] ho
 const SOLID = `inline-flex w-full min-h-12 items-center justify-center text-sm gap-2 rounded-full bg-[#1C1C1E] font-bold text-white transition-colors hover:bg-black disabled:cursor-not-allowed disabled:opacity-50`;
 const OUTLINE = "inline-flex w-full min-h-12 items-center justify-center text-sm rounded-full border border-[#1C1C1E]/25 bg-white font-bold text-[#1C1C1E] transition-colors hover:border-[#1C1C1E] disabled:opacity-50";
 
-function Initials({ customer, className }: { customer: PassengerSession["customer"]; className: string }) {
+/** Round avatar: uploaded photo when present, otherwise initials (navbar + menus). */
+function Avatar({
+  customer,
+  className,
+}: {
+  customer: PassengerSession["customer"];
+  className: string;
+}) {
+  const [broken, setBroken] = useState(false);
+  const photo = customer.photo?.trim() || "";
+  useEffect(() => {
+    setBroken(false);
+  }, [photo]);
+  const showPhoto = !!photo && !broken;
+
+  if (showPhoto) {
+    return (
+      <span
+        aria-hidden
+        className={`relative shrink-0 overflow-hidden rounded-full bg-[#C9A063] ring-1 ring-white/25 ${className}`}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- remote Cloudinary URL from customer profile */}
+        <img
+          src={photo}
+          alt=""
+          className="h-full w-full object-cover"
+          onError={() => setBroken(true)}
+        />
+      </span>
+    );
+  }
+
   return (
-    <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-full bg-[#C9A063] font-bold uppercase tracking-normal text-white ${className}`}>
+    <span
+      aria-hidden
+      className={`flex shrink-0 items-center justify-center rounded-full bg-[#C9A063] font-bold uppercase tracking-normal text-white ${className}`}
+    >
       {customer.firstName.charAt(0)}
       {customer.lastName.charAt(0)}
     </span>
@@ -66,7 +100,7 @@ export function AccountMenu() {
       >
         {session ? (
           <>
-            <Initials customer={session.customer} className="h-7 w-7 text-[11px]" />
+            <Avatar customer={session.customer} className="h-7 w-7 text-[11px]" />
             <span className="max-w-[72px] truncate max-xl:sr-only xl:max-w-[90px]">{session.customer.firstName}</span>
           </>
         ) : (
@@ -83,7 +117,7 @@ export function AccountMenu() {
           {session ? (
             <>
               <div className="flex items-center gap-3 border-b border-[#EDE8DD] px-5 py-4">
-                <Initials customer={session.customer} className="h-11 w-11 text-sm" />
+                <Avatar customer={session.customer} className="h-11 w-11 text-sm" />
                 <span className="min-w-0">
                   <span className="block truncate text-[15px] font-bold">
                     {session.customer.firstName} {session.customer.lastName}
@@ -165,7 +199,7 @@ export function MobileAccountMenu({ onNavigate }: { onNavigate: () => void }) {
   return (
     <div className="rounded-xl border border-white/10 py-2">
       <div className="flex items-center gap-3 px-4 py-2 text-white">
-        <Initials customer={session.customer} className="h-10 w-10 text-sm" />
+        <Avatar customer={session.customer} className="h-10 w-10 text-sm" />
         <span className="min-w-0">
           <span className="block truncate text-base font-semibold">
             {session.customer.firstName} {session.customer.lastName}
