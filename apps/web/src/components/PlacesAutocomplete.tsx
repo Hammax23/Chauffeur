@@ -8,6 +8,10 @@ import {
   getDefaultPlacesLocationBias,
   getPlacesCountryCodes,
 } from "@/lib/places-countries";
+import {
+  composePlaceDisplayAddress,
+  formatPredictionSecondary,
+} from "@/lib/places-display";
 
 interface PlacesAutocompleteProps {
   value: string;
@@ -331,9 +335,9 @@ export default function PlacesAutocomplete({
     scheduleFetch(newValue);
   };
 
-  /** Resolve place_id → full formatted_address (includes postal code when Google has it). */
-  const resolveFormattedAddress = useCallback(
-    (placeId: string): Promise<string | null> => {
+  /** Resolve place_id → customer label (keeps airport/POI name + postal address). */
+  const resolveDisplayAddress = useCallback(
+    (prediction: Prediction): Promise<string | null> => {
       return new Promise((resolve) => {
         if (!placesService.current) {
           resolve(null);
@@ -341,19 +345,23 @@ export default function PlacesAutocomplete({
         }
         placesService.current.getDetails(
           {
-            placeId,
-            fields: ["formatted_address", "name", "address_component"],
+            placeId: prediction.place_id,
+            fields: ["formatted_address", "name", "types", "address_component"],
             sessionToken: sessionTokenRef.current ?? undefined,
           },
           (place, status) => {
-            if (
-              status === google.maps.places.PlacesServiceStatus.OK &&
-              place?.formatted_address
-            ) {
-              resolve(place.formatted_address);
+            if (status !== google.maps.places.PlacesServiceStatus.OK || !place) {
+              resolve(null);
               return;
             }
-            resolve(null);
+            const composed = composePlaceDisplayAddress({
+              name: place.name,
+              formattedAddress: place.formatted_address,
+              types: place.types?.length ? place.types : prediction.types,
+              predictionMainText: prediction.structured_formatting.main_text,
+              predictionDescription: prediction.description,
+            });
+            resolve(composed.trim() || null);
           }
         );
       });
@@ -366,16 +374,23 @@ export default function PlacesAutocomplete({
     setIsLoading(true);
 
     // Optimistic: show prediction while details load
-    setInputValue(prediction.description);
+    const optimistic = composePlaceDisplayAddress({
+      name: prediction.structured_formatting.main_text,
+      formattedAddress: prediction.description,
+      types: prediction.types,
+      predictionMainText: prediction.structured_formatting.main_text,
+      predictionDescription: prediction.description,
+    });
+    setInputValue(optimistic);
 
-    let address = prediction.description;
+    let address = optimistic;
     try {
-      const detailed = await resolveFormattedAddress(prediction.place_id);
+      const detailed = await resolveDisplayAddress(prediction);
       if (detailed?.trim()) {
         address = detailed.trim();
       }
     } catch {
-      // keep prediction.description
+      // keep optimistic / prediction label
     }
 
     setInputValue(address);
@@ -563,13 +578,13 @@ export default function PlacesAutocomplete({
                             ) : null}
                           </div>
                           <div className="text-[12px] text-gray-500 leading-snug mt-0.5 break-words">
-                            {/* Full prediction line is more complete than secondary alone */}
-                            {prediction.description.includes(",")
-                              ? prediction.description
-                                  .slice(prediction.structured_formatting.main_text.length)
-                                  .replace(/^,\s*/, "") ||
-                                prediction.structured_formatting.secondary_text
-                              : prediction.structured_formatting.secondary_text}
+                            {formatPredictionSecondary({
+                              mainText: prediction.structured_formatting.main_text,
+                              secondaryText:
+                                prediction.structured_formatting.secondary_text,
+                              description: prediction.description,
+                              types: prediction.types,
+                            })}
                           </div>
                         </div>
                       </button>

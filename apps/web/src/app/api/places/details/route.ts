@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforcePlacesRateLimit } from "@/lib/places-guard";
+import { composePlaceDisplayAddress } from "@/lib/places-display";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
   const params = new URLSearchParams({
     place_id: placeId,
     key,
-    fields: "formatted_address,geometry/location,name,address_component",
+    fields: "formatted_address,geometry/location,name,types,address_component",
     language: "en",
   });
   if (session.length >= 8 && session.length <= 128) {
@@ -48,6 +49,7 @@ export async function GET(req: NextRequest) {
       result?: {
         formatted_address?: string;
         name?: string;
+        types?: string[];
         geometry?: { location?: { lat: number; lng: number } };
       };
       error_message?: string;
@@ -63,9 +65,16 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const formattedAddress = composePlaceDisplayAddress({
+      name: data.result.name,
+      formattedAddress: data.result.formatted_address,
+      types: data.result.types,
+    });
+
     return NextResponse.json({
       success: true,
-      formattedAddress: data.result.formatted_address,
+      formattedAddress,
+      googleFormattedAddress: data.result.formatted_address,
       name: data.result.name,
       location: data.result.geometry?.location ?? null,
     });
