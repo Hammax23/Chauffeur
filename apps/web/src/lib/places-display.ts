@@ -4,6 +4,14 @@
  * "Mississauga, ON L4V 1R9") which drops the recognizable name — prepend it.
  */
 
+/** Drop trailing ", Canada" — SARJ bookings are Canada-local; country looks redundant. */
+export function stripTrailingCountryLabel(address: string): string {
+  return String(address || "")
+    .replace(/\s*,\s*Canada\s*$/i, "")
+    .replace(/\s+Canada\s*$/i, "")
+    .trim();
+}
+
 function normalizeLoose(s: string): string {
   return s
     .toLowerCase()
@@ -65,22 +73,26 @@ export function composePlaceDisplayAddress(opts: {
   predictionMainText?: string | null;
   predictionDescription?: string | null;
 }): string {
-  const formatted = (opts.formattedAddress || "").trim();
+  const formatted = stripTrailingCountryLabel(opts.formattedAddress || "");
   const name = (opts.name || opts.predictionMainText || "").trim();
   const types = opts.types || [];
-  const fallback = (opts.predictionDescription || formatted || name).trim();
+  const fallback = stripTrailingCountryLabel(
+    opts.predictionDescription || formatted || name
+  );
 
   if (!formatted && !name) return fallback;
-  if (!name) return formatted || fallback;
+  if (!name) return stripTrailingCountryLabel(formatted || fallback);
   if (!formatted) return name;
 
-  if (nameAlreadyInAddress(name, formatted)) return formatted;
-
-  if (isLandmarkPlace(name, types) || looksLocalityOnly(formatted)) {
-    return `${name}, ${formatted}`;
+  if (nameAlreadyInAddress(name, formatted)) {
+    return stripTrailingCountryLabel(formatted);
   }
 
-  return formatted;
+  if (isLandmarkPlace(name, types) || looksLocalityOnly(formatted)) {
+    return stripTrailingCountryLabel(`${name}, ${formatted}`);
+  }
+
+  return stripTrailingCountryLabel(formatted);
 }
 
 /** Secondary line under autocomplete main_text — clarify Pearson vs plain Mississauga. */
@@ -102,14 +114,16 @@ export function formatPredictionSecondary(opts: {
     /\bpearson\b/i.test(blob) ||
     /\byyz\b/i.test(blob);
 
+  const cleaned = stripTrailingCountryLabel(fromDesc);
+
   if (
     isPearson &&
-    /\bmississauga\b/i.test(fromDesc) &&
-    !/\btoronto\s+pearson\b/i.test(fromDesc) &&
-    !/\byyz\b/i.test(fromDesc)
+    /\bmississauga\b/i.test(cleaned) &&
+    !/\btoronto\s+pearson\b/i.test(cleaned) &&
+    !/\byyz\b/i.test(cleaned)
   ) {
-    return `Toronto Pearson (YYZ) · ${fromDesc}`;
+    return `Toronto Pearson (YYZ) · ${cleaned}`;
   }
 
-  return fromDesc;
+  return cleaned;
 }

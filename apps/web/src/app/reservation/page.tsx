@@ -10,7 +10,8 @@ import {
   User, 
   Phone, 
   Mail, 
-  ArrowRight, 
+  ArrowRight,
+  ArrowUpDown,
   CheckCircle,
   Plus,
   Minus,
@@ -36,6 +37,7 @@ import PlacesAutocomplete, {
   PLACES_CLOSE_EVENT,
   PLACES_OPEN_EVENT,
 } from "@/components/PlacesAutocomplete";
+import { stripTrailingCountryLabel } from "@/lib/places-display";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import StripePayment from "@/components/StripePayment";
@@ -127,6 +129,9 @@ function ReservationPageContent() {
   const [serviceType, setServiceType] = useState("Point-to-Point transportation");
   const [pickupLocation, setPickupLocation] = useState("");
   const [dropoffLocation, setDropoffLocation] = useState("");
+  /** false = top is Pickup; true = titles swapped (addresses stay in their slots). */
+  const [routeRolesReversed, setRouteRolesReversed] = useState(false);
+  const [routeSwapSpin, setRouteSwapSpin] = useState(0);
   const [pickupDateTime, setPickupDateTime] = useState<Date | null>(null);
   const [hourlyDuration, setHourlyDuration] = useState(APP_MIN_HOURLY_HOURS);
   const [locating, setLocating] = useState(false);
@@ -158,7 +163,7 @@ function ReservationPageContent() {
               { location: { lat: latitude, lng: longitude } },
               (results, status) => {
                 if (status === "OK" && results?.[0]?.formatted_address) {
-                  resolve(results[0].formatted_address);
+                  resolve(stripTrailingCountryLabel(results[0].formatted_address));
                 } else {
                   reject(new Error(String(status)));
                 }
@@ -1251,6 +1256,7 @@ function ReservationPageContent() {
                           setBookingMode("distance");
                           setServiceType("Point-to-Point transportation");
                           setDropoffLocation("");
+                          setRouteRolesReversed(false);
                           setTransferType("oneWay");
                           setReturnDateTime(null);
                           setReturnDropoffLocation("");
@@ -1271,6 +1277,7 @@ function ReservationPageContent() {
                           setBookingMode("hourly");
                           setServiceType("Hourly ride");
                           setDropoffLocation("");
+                          setRouteRolesReversed(false);
                           setTransferType("oneWay");
                           setReturnDateTime(null);
                           setReturnDropoffLocation("");
@@ -1295,6 +1302,7 @@ function ReservationPageContent() {
                           setChildSeatCount(0);
                           setMeetGreet(false);
                           setBouquetFlowers(false);
+                          setRouteRolesReversed(false);
                           setTransferType("oneWay");
                           setReturnDateTime(null);
                           setReturnDropoffLocation("");
@@ -1332,19 +1340,31 @@ function ReservationPageContent() {
                   {/* Step 1: Ride Details */}
                   {currentStep === 1 && (
                     <div className="space-y-2.5">
-                      {/* Trip Route — slim rows */}
-                      <div className="rounded-xl border border-gray-200 divide-y divide-gray-100 overflow-hidden">
-                        <div className="px-3 py-2.5 bg-white">
-                          <div className="flex items-center gap-2 mb-1 flex-wrap">
-                            <MapPin className="w-3.5 h-3.5 text-[#C9A063] shrink-0" strokeWidth={2} />
-                            <label className="text-[11px] sm:text-[12px] font-semibold text-[#C9A063] uppercase tracking-wider">
-                              Pickup
-                            </label>
+                      {/* Trip Route — addresses stay in slots; titles animate swap */}
+                      <div
+                        className={`relative rounded-xl border border-gray-200 divide-y divide-gray-100 ${
+                          bookingMode === "distance" ? "overflow-visible" : "overflow-hidden"
+                        }`}
+                      >
+                        {(() => {
+                          const topValue = routeRolesReversed ? dropoffLocation : pickupLocation;
+                          const bottomValue = routeRolesReversed ? pickupLocation : dropoffLocation;
+                          const setTopValue = (val: string) => {
+                            if (routeRolesReversed) setDropoffLocation(val);
+                            else setPickupLocation(val);
+                          };
+                          const setBottomValue = (val: string) => {
+                            if (routeRolesReversed) setPickupLocation(val);
+                            else setDropoffLocation(val);
+                          };
+                          const labelSlide =
+                            "transition-transform duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform";
+                          const getLocationBtn = (
                             <button
                               type="button"
                               onClick={handleGetMyLocation}
                               disabled={locating}
-                              className="inline-flex items-center gap-1.5 min-h-11 px-2.5 rounded-md text-[12px] font-semibold text-[#7A5A22] hover:text-[#5E4418] hover:bg-[#C9A063]/10 disabled:opacity-60 transition-colors whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 min-h-9 px-2 rounded-md text-[12px] font-semibold text-[#7A5A22] hover:text-[#5E4418] hover:bg-[#C9A063]/10 disabled:opacity-60 transition-colors whitespace-nowrap"
                               title="Use your current location"
                             >
                               {locating ? (
@@ -1354,52 +1374,142 @@ function ReservationPageContent() {
                               )}
                               {locating ? "Locating…" : "Get my location"}
                             </button>
-                          </div>
-                          <PlacesAutocomplete
-                            value={pickupLocation}
-                            onChange={(val) => {
-                              setPickupLocation(val);
-                              setStepError("");
-                              if (locationError) setLocationError(null);
-                            }}
-                            placeholder="Address or airport code (e.g. YYZ)"
-                            className="w-full min-h-11 py-2.5 bg-transparent text-base text-gray-900 placeholder-gray-400 focus:outline-none"
-                          />
-                          {locationError && (
-                            <p className="text-[10px] text-red-500 mt-1 leading-tight">{locationError}</p>
-                          )}
-                        </div>
-                        {bookingMode === "distance" && (
-                          <div className="px-3 py-2.5 bg-white">
-                            <div className="flex items-center gap-2 mb-1">
+                          );
+                          const pickupLabelRow = (
+                            <div className="h-8 flex items-center gap-2 flex-wrap">
+                              <span className="w-3.5 h-3.5 rounded-full border-2 border-[#C9A063] shrink-0" aria-hidden />
+                              <span className="text-[11px] sm:text-[12px] font-semibold text-[#C9A063] uppercase tracking-wider">
+                                Pickup
+                              </span>
+                              {getLocationBtn}
+                            </div>
+                          );
+                          const dropoffLabelRow = (
+                            <div className="h-8 flex items-center gap-2">
                               <MapPin className="w-3.5 h-3.5 text-[#C9A063] shrink-0" strokeWidth={2} />
-                              <label className="text-[11px] sm:text-[12px] font-semibold text-[#C9A063] uppercase tracking-wider">Drop-off</label>
+                              <span className="text-[11px] sm:text-[12px] font-semibold text-[#C9A063] uppercase tracking-wider">
+                                Drop-off
+                              </span>
                             </div>
-                            <PlacesAutocomplete
-                              value={dropoffLocation}
-                              onChange={(val) => { setDropoffLocation(val); setStepError(""); }}
-                              placeholder="Destination address"
-                              className="w-full min-h-11 py-2.5 bg-transparent text-base text-gray-900 placeholder-gray-400 focus:outline-none"
-                            />
-                          </div>
-                        )}
-                        {bookingMode === "hourly" && (
-                          <div className="px-3 py-2.5 bg-white">
-                            <div className="flex items-center gap-2 mb-1">
-                              <Clock className="w-3.5 h-3.5 text-[#C9A063] shrink-0" strokeWidth={2} />
-                              <label className="text-[11px] sm:text-[12px] font-semibold text-[#C9A063] uppercase tracking-wider">Duration (Hours)</label>
-                            </div>
-                            <select
-                              value={hourlyDuration}
-                              onChange={(e) => setHourlyDuration(parseInt(e.target.value))}
-                              className="w-full min-h-11 py-2.5 bg-transparent text-base text-gray-900 focus:outline-none"
-                            >
-                              {APP_HOURLY_DURATIONS.map((h) => (
-                                <option key={h} value={h}>{h} hours</option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
+                          );
+
+                          return (
+                            <>
+                              <div className={`px-3 py-2.5 bg-white rounded-t-xl ${bookingMode === "distance" ? "pr-14" : ""}`}>
+                                {bookingMode === "distance" ? (
+                                  <div className="relative h-8 mb-1 overflow-hidden">
+                                    <div
+                                      className={labelSlide}
+                                      style={{
+                                        transform: routeRolesReversed
+                                          ? "translateY(-2rem)"
+                                          : "translateY(0)",
+                                      }}
+                                    >
+                                      {pickupLabelRow}
+                                      {dropoffLabelRow}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="mb-1">{pickupLabelRow}</div>
+                                )}
+                                <PlacesAutocomplete
+                                  value={topValue}
+                                  onChange={(val) => {
+                                    setTopValue(val);
+                                    setStepError("");
+                                    if (locationError) setLocationError(null);
+                                  }}
+                                  placeholder={
+                                    routeRolesReversed && bookingMode === "distance"
+                                      ? "Destination address"
+                                      : "Address or airport code (e.g. YYZ)"
+                                  }
+                                  className="w-full min-h-11 py-2.5 bg-transparent text-base text-gray-900 placeholder-gray-400 focus:outline-none"
+                                />
+                                {locationError && !routeRolesReversed && (
+                                  <p className="text-[10px] text-red-500 mt-1 leading-tight">{locationError}</p>
+                                )}
+                              </div>
+
+                              {bookingMode === "distance" && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      // Swap roles + values together so typed addresses stay in the same slots;
+                                      // only Pickup / Drop-off titles slide.
+                                      setPickupLocation(dropoffLocation);
+                                      setDropoffLocation(pickupLocation);
+                                      setRouteRolesReversed((r) => !r);
+                                      setRouteSwapSpin((n) => n + 1);
+                                      setStepError("");
+                                      if (locationError) setLocationError(null);
+                                    }}
+                                    className="absolute right-3 top-1/2 z-20 -translate-y-1/2 w-10 h-10 rounded-full border border-gray-200 bg-white shadow-md text-gray-800 hover:border-[#C9A063]/50 hover:text-[#C9A063] hover:bg-[#C9A063]/5 active:scale-95 flex items-center justify-center"
+                                    aria-label="Swap pickup and drop-off titles"
+                                    title="Swap pickup and drop-off"
+                                  >
+                                    <ArrowUpDown
+                                      className="w-4 h-4 transition-transform duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+                                      style={{ transform: `rotate(${routeSwapSpin * 180}deg)` }}
+                                      strokeWidth={2.25}
+                                    />
+                                  </button>
+                                  <div className="px-3 py-2.5 pr-14 bg-white rounded-b-xl">
+                                    <div className="relative h-8 mb-1 overflow-hidden">
+                                      <div
+                                        className={labelSlide}
+                                        style={{
+                                          transform: routeRolesReversed
+                                            ? "translateY(-2rem)"
+                                            : "translateY(0)",
+                                        }}
+                                      >
+                                        {dropoffLabelRow}
+                                        {pickupLabelRow}
+                                      </div>
+                                    </div>
+                                    <PlacesAutocomplete
+                                      value={bottomValue}
+                                      onChange={(val) => {
+                                        setBottomValue(val);
+                                        setStepError("");
+                                      }}
+                                      placeholder={
+                                        routeRolesReversed
+                                          ? "Address or airport code (e.g. YYZ)"
+                                          : "Destination address"
+                                      }
+                                      className="w-full min-h-11 py-2.5 bg-transparent text-base text-gray-900 placeholder-gray-400 focus:outline-none"
+                                    />
+                                    {locationError && routeRolesReversed && (
+                                      <p className="text-[10px] text-red-500 mt-1 leading-tight">{locationError}</p>
+                                    )}
+                                  </div>
+                                </>
+                              )}
+
+                              {bookingMode === "hourly" && (
+                                <div className="px-3 py-2.5 bg-white">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <Clock className="w-3.5 h-3.5 text-[#C9A063] shrink-0" strokeWidth={2} />
+                                    <label className="text-[11px] sm:text-[12px] font-semibold text-[#C9A063] uppercase tracking-wider">Duration (Hours)</label>
+                                  </div>
+                                  <select
+                                    value={hourlyDuration}
+                                    onChange={(e) => setHourlyDuration(parseInt(e.target.value))}
+                                    className="w-full min-h-11 py-2.5 bg-transparent text-base text-gray-900 focus:outline-none"
+                                  >
+                                    {APP_HOURLY_DURATIONS.map((h) => (
+                                      <option key={h} value={h}>{h} hours</option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
 
                       {stops.map((stop, index) => (
