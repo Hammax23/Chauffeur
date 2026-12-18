@@ -335,6 +335,7 @@ export interface ReservationEmailData {
   childrenCount?: number;
   hourlyDuration?: number;
   returnDateTime?: string;
+  returnDropoff?: string;
   childSeatCount?: number;
   childSeatType?: string;
   serviceType?: string;
@@ -414,8 +415,10 @@ function reservationTripRows(d: ReservationEmailData): string {
   if (d.bookingMode !== "hourly") {
     r += emailDataRow("Drop-off", d.dropoff);
   }
-  if (d.bookingMode !== "hourly" && d.returnDateTime) {
-    r += emailDataRow("Return Date & Time", d.returnDateTime);
+  if (d.bookingMode !== "hourly" && (d.transferType === "return" || d.transferType === "returnNewRide")) {
+    r += emailDataRow("Return Pickup", d.dropoff);
+    if (d.returnDropoff) r += emailDataRow("Return Drop-off", d.returnDropoff);
+    if (d.returnDateTime) r += emailDataRow("Return Date & Time", d.returnDateTime);
   }
   if (d.distance) r += emailDataRow("Distance", d.distance);
   if (d.duration) r += emailDataRow("Est. Travel Time", d.duration);

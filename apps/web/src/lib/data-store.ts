@@ -48,6 +48,7 @@ export interface ReservationData {
   childrenCount?: number;
   hourlyDuration?: number;
   returnDateTime?: string;
+  returnDropoffLocation?: string;
   meetGreet?: string;
   bouquetFlowers?: string;
   specialRequirements?: string;
@@ -157,6 +158,7 @@ export async function addReservation(data: ReservationData) {
     data.childrenCount != null ? `Children: ${data.childrenCount}` : "",
     data.hourlyDuration ? `Duration (hours): ${data.hourlyDuration}` : "",
     data.returnDateTime ? `Return: ${data.returnDateTime}` : "",
+    data.returnDropoffLocation ? `Return drop-off: ${data.returnDropoffLocation}` : "",
     data.stripePaymentIntentId ? `Stripe payment: ${data.stripePaymentIntentId}` : "",
     data.specialRequirements || "",
   ]

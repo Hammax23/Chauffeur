@@ -9,7 +9,10 @@ const globalForPrisma = globalThis as unknown as {
 
 /**
  * Cap the pool so Next/Turbopack hot-reload + parallel routes don't exhaust
- * remote Postgres (P2024). Production keeps a moderate limit.
+ * remote Postgres (P2024 / P2037 "remaining connection slots…SUPERUSER").
+ *
+ * Dev always forces a tiny limit (overrides DATABASE_URL) because Turbopack
+ * can keep multiple module graphs alive briefly — each with its own pool.
  */
 function datasourceUrl(): string | undefined {
   const raw = process.env.DATABASE_URL?.trim();
@@ -17,14 +20,19 @@ function datasourceUrl(): string | undefined {
   try {
     const u = new URL(raw);
     const isProd = process.env.NODE_ENV === "production";
-    if (!u.searchParams.has("connection_limit")) {
-      u.searchParams.set("connection_limit", isProd ? "10" : "5");
+    if (!isProd) {
+      // Force low — ignore a higher connection_limit baked into .env.local
+      u.searchParams.set("connection_limit", "2");
+    } else {
+      const existing = Number(u.searchParams.get("connection_limit") || "8");
+      const capped = Number.isFinite(existing) ? Math.min(Math.max(existing, 1), 8) : 8;
+      u.searchParams.set("connection_limit", String(capped));
     }
     if (!u.searchParams.has("pool_timeout")) {
-      u.searchParams.set("pool_timeout", "30");
+      u.searchParams.set("pool_timeout", "20");
     }
     if (!u.searchParams.has("connect_timeout")) {
-      u.searchParams.set("connect_timeout", "15");
+      u.searchParams.set("connect_timeout", "10");
     }
     return u.toString();
   } catch {
@@ -32,7 +40,7 @@ function datasourceUrl(): string | undefined {
   }
 }
 
-/** Single shared client — hot reload was spawning many pools (P2024 timeouts). */
+/** Single shared client — hot reload was spawning many pools (P2024/P2037). */
 function createClient(): PrismaClient {
   const url = datasourceUrl();
   const client = new PrismaClient({

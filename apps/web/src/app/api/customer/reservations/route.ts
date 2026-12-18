@@ -145,6 +145,13 @@ export async function GET(req: NextRequest) {
     });
   } catch (error) {
     console.error("Reservations fetch error:", error);
+    const { isPrismaPoolExhausted, prismaPoolBusyResponse } = await import(
+      "@/lib/prisma-errors"
+    );
+    if (isPrismaPoolExhausted(error)) {
+      const busy = prismaPoolBusyResponse();
+      return NextResponse.json(busy.body, { status: busy.status });
+    }
     return NextResponse.json(
       { success: false, error: "Failed to fetch reservations" },
       { status: 500 }

@@ -1,6 +1,6 @@
 /**
  * Professional SARJ trip invoice HTML (web print / Save as PDF).
- * Mirrors apps/mobile/utils/reservation-invoice.ts.
+ * Compact single-page layout with company logo (`/logo1.png`).
  */
 
 export type InvoiceReservation = {
@@ -73,8 +73,23 @@ export function paymentStatusLabel(status: string | null | undefined): string {
     : "—";
 }
 
-/** Professional SARJ invoice HTML for browser print → PDF. */
-export function buildReservationInvoiceHtml(r: InvoiceReservation): string {
+export function invoiceFileName(bookingId: string): string {
+  const safe = (bookingId || "reservation").replace(/[^a-zA-Z0-9_-]/g, "_");
+  return `SARJ_Invoice_${safe}.pdf`;
+}
+
+type BuildOpts = {
+  /** Absolute or data URL for logo — required for iframe print (about:blank has no base). */
+  logoUrl?: string | null;
+  /** Document base href so relative assets resolve (e.g. https://site/). */
+  baseHref?: string | null;
+};
+
+/** Compact single-page SARJ invoice HTML. */
+export function buildReservationInvoiceHtml(
+  r: InvoiceReservation,
+  opts: BuildOpts = {}
+): string {
   const guest = `${r.firstName || ""} ${r.lastName || ""}`.trim() || "Guest";
   const issued = new Date().toLocaleDateString("en-CA", {
     year: "numeric",
@@ -106,125 +121,296 @@ export function buildReservationInvoiceHtml(r: InvoiceReservation): string {
     .map(
       (row) => `
       <tr>
-        <td style="padding:10px 0;color:${row.strong ? "#1C1C1E" : "#6B6B70"};font-weight:${row.strong ? "700" : "500"};border-top:1px solid #E8E4DC;">${esc(row.label)}</td>
-        <td style="padding:10px 0;text-align:right;color:${row.strong ? "#B8862E" : "#1C1C1E"};font-weight:${row.strong ? "800" : "600"};border-top:1px solid #E8E4DC;">${esc(row.value)}</td>
+        <td class="${row.strong ? "strong" : ""}">${esc(row.label)}</td>
+        <td class="num ${row.strong ? "strong gold" : ""}">${esc(row.value)}</td>
       </tr>`
     )
     .join("");
 
   const stopRows = stops.length
-    ? `<div style="margin-top:10px;">
-        <div style="font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#8E8E93;font-weight:700;margin-bottom:4px;">Stops</div>
-        <div style="font-size:13px;color:#1C1C1E;line-height:1.45;">${stops.map((s) => esc(s)).join("<br/>")}</div>
-      </div>`
+    ? `<div class="field"><span class="lbl">Stops</span><span class="val">${stops
+        .map((s) => esc(s))
+        .join(" · ")}</span></div>`
     : "";
+
+  const title = invoiceFileName(r.bookingId).replace(/\.pdf$/i, "");
+  const logoSrc = opts.logoUrl?.trim() || "";
+  const base = opts.baseHref?.trim()
+    ? `<base href="${esc(opts.baseHref)}" />`
+    : "";
+
+  const logoBlock = logoSrc
+    ? `<img class="logo" src="${esc(logoSrc)}" alt="SARJ Worldwide" width="140" height="55" />`
+    : `<div class="logo-fallback">SARJ Worldwide</div>`;
 
   return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Invoice ${esc(r.bookingId)}</title>
+  ${base}
+  <title>${esc(title)}</title>
+  <style>
+    @page { size: letter; margin: 10mm 12mm; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #fff;
+      color: #1C1C1E;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 11px;
+      line-height: 1.35;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .sheet { max-width: 680px; margin: 0 auto; padding: 0; }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1.5px solid #E8E4DC;
+    }
+    .logo { display: block; height: 42px; width: auto; max-width: 150px; object-fit: contain; }
+    .logo-fallback {
+      font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase;
+      color: #D4A04A; font-weight: 800;
+    }
+    .brand-sub { margin-top: 2px; font-size: 10px; color: #6B6B70; }
+    .title { margin: 2px 0 0; font-size: 18px; font-weight: 800; letter-spacing: -0.3px; }
+    .contact { text-align: right; font-size: 10px; color: #6B6B70; line-height: 1.45; }
+    .card {
+      border: 1px solid #E8E4DC;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      background: #fff;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .lbl {
+      display: block;
+      font-size: 8px;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: #8E8E93;
+      font-weight: 700;
+      margin-bottom: 1px;
+    }
+    .val { font-size: 11px; font-weight: 600; line-height: 1.3; }
+    .gold { color: #B8862E !important; }
+    .badge {
+      display: inline-block;
+      margin-top: 2px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(212,160,74,0.14);
+      color: #7A5A28;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .grid2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 12px;
+    }
+    .field { margin: 0; }
+    .span2 { grid-column: 1 / -1; }
+    table.fare { width: 100%; border-collapse: collapse; }
+    table.fare td {
+      padding: 3px 0;
+      border-top: 1px solid #EDE8DD;
+      font-size: 11px;
+      color: #6B6B70;
+      font-weight: 500;
+    }
+    table.fare td.num { text-align: right; color: #1C1C1E; font-weight: 600; }
+    table.fare td.strong { color: #1C1C1E; font-weight: 800; }
+    .pay { margin-top: 2px; font-size: 9px; color: #8E8E93; }
+    .foot {
+      text-align: center;
+      font-size: 9px;
+      color: #8E8E93;
+      line-height: 1.4;
+      margin-top: 6px;
+    }
+    @media print {
+      body { background: #fff !important; }
+      .sheet { max-width: none; }
+      .card { break-inside: avoid; }
+    }
+  </style>
 </head>
-<body style="margin:0;padding:0;background:#F7F4EF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1C1C1E;">
-  <div style="max-width:680px;margin:0 auto;padding:36px 28px 48px;">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:28px;">
+<body>
+  <div class="sheet">
+    <div class="header">
       <div>
-        <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#D4A04A;font-weight:800;margin-bottom:6px;">SARJ Worldwide</div>
-        <div style="font-size:26px;font-weight:800;letter-spacing:-0.5px;color:#1C1C1E;">Invoice</div>
-        <div style="margin-top:6px;font-size:13px;color:#6B6B70;">Luxury chauffeur services</div>
+        ${logoBlock}
+        <div class="title">Invoice</div>
+        <div class="brand-sub">Luxury chauffeur services</div>
       </div>
-      <div style="text-align:right;font-size:12px;color:#6B6B70;line-height:1.55;">
+      <div class="contact">
         <div>reserve@sarjworldwide.ca</div>
         <div>+1 416-893-5779</div>
         <div>sarjworldwide.ca</div>
       </div>
     </div>
 
-    <div style="background:#fff;border:1px solid #E8E4DC;border-radius:16px;padding:22px 22px 8px;margin-bottom:16px;">
-      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+    <div class="card">
+      <div class="row" style="margin-bottom:6px;">
         <div>
-          <div style="font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#8E8E93;font-weight:700;">Invoice #</div>
-          <div style="font-size:16px;font-weight:800;color:#B8862E;margin-top:2px;">${esc(r.bookingId)}</div>
+          <span class="lbl">Invoice #</span>
+          <span class="val gold">${esc(r.bookingId)}</span>
         </div>
         <div style="text-align:right;">
-          <div style="font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#8E8E93;font-weight:700;">Issued</div>
-          <div style="font-size:14px;font-weight:600;margin-top:2px;">${esc(issued)}</div>
+          <span class="lbl">Issued</span>
+          <span class="val">${esc(issued)}</span>
         </div>
       </div>
-      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid #E8E4DC;margin-bottom:14px;">
+      <div class="row" style="padding-top:6px;border-top:1px solid #EDE8DD;">
         <div>
-          <div style="font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#8E8E93;font-weight:700;">Billed to</div>
-          <div style="font-size:15px;font-weight:700;margin-top:2px;">${esc(guest)}</div>
-          <div style="font-size:12px;color:#6B6B70;margin-top:2px;">${esc(r.email || "")}</div>
-          ${r.phone ? `<div style="font-size:12px;color:#6B6B70;">${esc(r.phone)}</div>` : ""}
+          <span class="lbl">Billed to</span>
+          <span class="val">${esc(guest)}</span>
+          <div style="font-size:10px;color:#6B6B70;font-weight:500;margin-top:1px;">${esc(r.email || "")}</div>
+          ${r.phone ? `<div style="font-size:10px;color:#6B6B70;font-weight:500;">${esc(r.phone)}</div>` : ""}
         </div>
         <div style="text-align:right;">
-          <div style="font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#8E8E93;font-weight:700;">Status</div>
-          <div style="display:inline-block;margin-top:4px;padding:4px 10px;border-radius:999px;background:rgba(212,160,74,0.14);color:#7A5A28;font-size:12px;font-weight:700;">${esc(statusLabel(r.status))}</div>
+          <span class="lbl">Status</span>
+          <span class="badge">${esc(statusLabel(r.status))}</span>
         </div>
       </div>
     </div>
 
-    <div style="background:#fff;border:1px solid #E8E4DC;border-radius:16px;padding:22px;margin-bottom:16px;">
-      <div style="font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#8E8E93;font-weight:700;margin-bottom:12px;">Trip details</div>
-      <div style="margin-bottom:12px;">
-        <div style="font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#8E8E93;font-weight:700;">Service date</div>
-        <div style="font-size:14px;font-weight:600;margin-top:2px;">${esc(formatDate(r.serviceDate, r.serviceTime))}</div>
+    <div class="card">
+      <span class="lbl" style="margin-bottom:6px;">Trip details</span>
+      <div class="grid2">
+        <div class="field"><span class="lbl">Service date</span><span class="val">${esc(formatDate(r.serviceDate, r.serviceTime))}</span></div>
+        <div class="field"><span class="lbl">Vehicle</span><span class="val">${esc(r.vehicle || "—")}</span></div>
+        <div class="field span2"><span class="lbl">Service</span><span class="val">${esc(r.serviceType || "Chauffeur")}</span></div>
+        <div class="field span2"><span class="lbl">Pickup</span><span class="val">${esc(r.pickupLocation || "—")}</span></div>
+        <div class="field span2"><span class="lbl">Drop-off</span><span class="val">${esc(r.dropoffLocation || "—")}</span></div>
+        ${stopRows ? `<div class="field span2">${stopRows}</div>` : ""}
       </div>
-      <div style="margin-bottom:12px;">
-        <div style="font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#8E8E93;font-weight:700;">Vehicle</div>
-        <div style="font-size:14px;font-weight:600;margin-top:2px;">${esc(r.vehicle || "—")}</div>
-      </div>
-      <div style="margin-bottom:12px;">
-        <div style="font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#8E8E93;font-weight:700;">Service</div>
-        <div style="font-size:14px;font-weight:600;margin-top:2px;">${esc(r.serviceType || "Chauffeur")}</div>
-      </div>
-      <div style="margin-bottom:10px;">
-        <div style="font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#8E8E93;font-weight:700;">Pickup</div>
-        <div style="font-size:14px;font-weight:600;margin-top:2px;line-height:1.4;">${esc(r.pickupLocation || "—")}</div>
-      </div>
-      <div>
-        <div style="font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#8E8E93;font-weight:700;">Drop-off</div>
-        <div style="font-size:14px;font-weight:600;margin-top:2px;line-height:1.4;">${esc(r.dropoffLocation || "—")}</div>
-      </div>
-      ${stopRows}
     </div>
 
-    <div style="background:#fff;border:1px solid #E8E4DC;border-radius:16px;padding:18px 22px;margin-bottom:20px;">
-      <div style="font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#8E8E93;font-weight:700;margin-bottom:4px;">Fare summary</div>
-      <table style="width:100%;border-collapse:collapse;">${fareRows}</table>
-      <div style="margin-top:4px;font-size:11px;color:#8E8E93;">Payment: ${esc(paymentStatusLabel(r.paymentStatus))}</div>
+    <div class="card">
+      <span class="lbl" style="margin-bottom:2px;">Fare summary</span>
+      <table class="fare">${fareRows}</table>
+      <div class="pay">Payment: ${esc(paymentStatusLabel(r.paymentStatus))}</div>
     </div>
 
-    <div style="text-align:center;font-size:11px;color:#8E8E93;line-height:1.55;">
+    <div class="foot">
       Thank you for riding with SARJ Worldwide.<br/>
-      Questions about this invoice? Email reserve@sarjworldwide.ca or call +1 416-893-5779.
+      Questions? Email reserve@sarjworldwide.ca or call +1 416-893-5779.
     </div>
   </div>
-  <script>window.onload=function(){setTimeout(function(){window.print();},250);};</script>
 </body>
 </html>`;
 }
 
-export function invoiceFileName(bookingId: string): string {
-  const safe = (bookingId || "reservation").replace(/[^a-zA-Z0-9_-]/g, "_");
-  return `SARJ_Invoice_${safe}.pdf`;
+/** Load logo as data URL so print works even inside a blank iframe. */
+async function loadLogoDataUrl(): Promise<string | null> {
+  try {
+    const res = await fetch(`${window.location.origin}/logo1.png`, { cache: "force-cache" });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
 }
 
-/** Opens a print-ready invoice window (user can Save as PDF). */
-export function printReservationInvoice(r: InvoiceReservation): void {
-  const html = buildReservationInvoiceHtml(r);
-  const w = window.open("", "_blank", "noopener,noreferrer,width=800,height=900");
-  if (!w) {
-    throw new Error("Please allow pop-ups to print or save your invoice.");
+/**
+ * Print / Save as PDF via a hidden iframe (no popup blocker).
+ * In the system dialog choose "Save as PDF" / "Microsoft Print to PDF".
+ */
+export async function printReservationInvoice(r: InvoiceReservation): Promise<void> {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    throw new Error("Printing is only available in the browser.");
   }
-  try {
-    w.document.title = invoiceFileName(r.bookingId).replace(/\.pdf$/i, "");
-  } catch {
-    /* ignore */
+
+  const logoUrl =
+    (await loadLogoDataUrl()) || `${window.location.origin}/logo1.png`;
+  const html = buildReservationInvoiceHtml(r, {
+    logoUrl,
+    baseHref: `${window.location.origin}/`,
+  });
+
+  const iframe = document.createElement("iframe");
+  iframe.title = "SARJ invoice";
+  iframe.setAttribute("aria-hidden", "true");
+  Object.assign(iframe.style, {
+    position: "fixed",
+    right: "0",
+    bottom: "0",
+    width: "0",
+    height: "0",
+    border: "0",
+    opacity: "0",
+    pointerEvents: "none",
+  });
+  document.body.appendChild(iframe);
+
+  const win = iframe.contentWindow;
+  const doc = win?.document;
+  if (!win || !doc) {
+    iframe.remove();
+    throw new Error("Unable to prepare the invoice for printing.");
   }
-  w.document.open();
-  w.document.write(html);
-  w.document.close();
+
+  doc.open();
+  doc.write(html);
+  doc.close();
+
+  const cleanup = () => {
+    try {
+      iframe.remove();
+    } catch {
+      /* already removed */
+    }
+  };
+
+  const triggerPrint = () => {
+    try {
+      win.focus();
+      win.print();
+    } catch (err) {
+      console.error("[printReservationInvoice]", err);
+    } finally {
+      window.setTimeout(cleanup, 1500);
+    }
+  };
+
+  // Wait for logo image before printing so it appears on the PDF.
+  const imgs = Array.from(doc.images || []);
+  if (!imgs.length) {
+    window.setTimeout(triggerPrint, 150);
+    return;
+  }
+  await Promise.all(
+    imgs.map(
+      (img) =>
+        new Promise<void>((resolve) => {
+          if (img.complete) {
+            resolve();
+            return;
+          }
+          img.onload = () => resolve();
+          img.onerror = () => resolve();
+        })
+    )
+  );
+  window.setTimeout(triggerPrint, 80);
 }

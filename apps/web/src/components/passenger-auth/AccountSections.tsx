@@ -297,16 +297,15 @@ function Receipts() {
                 className={PRIMARY}
                 onClick={(e) => {
                   e.preventDefault();
+                  e.stopPropagation();
                   setPrintError("");
-                  try {
-                    printReservationInvoice(r);
-                  } catch (err) {
+                  void printReservationInvoice(r).catch((err: unknown) => {
                     setPrintError(
                       err instanceof Error
                         ? err.message
                         : "Unable to open invoice. Please try again."
                     );
-                  }
+                  });
                 }}
               >
                 Print / Save PDF

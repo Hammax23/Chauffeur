@@ -160,6 +160,7 @@ export async function POST(request: NextRequest) {
       Math.max(2, Math.floor(typeof body.hourlyDuration === "number" ? body.hourlyDuration : Number(body.hourlyDuration) || 2))
     );
     const returnDateTime = cleanText(body.returnDateTime);
+    const returnDropoffLocation = cleanText(body.returnDropoffLocation);
     const childSeatCount = typeof body.childSeatCount === "number" ? body.childSeatCount : 0;
     const childSeatType = cleanText(body.childSeatType);
     const etr407 = body.etr407 === true;
@@ -209,6 +210,18 @@ export async function POST(request: NextRequest) {
 
     if (bookingMode === "distance" && !dropoffLocation) {
       return NextResponse.json({ error: "Please fill in all required fields" }, { status: 400 });
+    }
+
+    if (
+      bookingMode === "distance" &&
+      (transferType === "return" || transferType === "returnNewRide")
+    ) {
+      if (!returnDateTime) {
+        return NextResponse.json({ error: "Please select a return date and time." }, { status: 400 });
+      }
+      if (transferType === "returnNewRide" && !returnDropoffLocation) {
+        return NextResponse.json({ error: "Please enter a return drop-off location." }, { status: 400 });
+      }
     }
 
     if (!wantsSkipTurnstile && checkoutPaymentMethod === "card" && !stripePaymentIntentId) {
@@ -274,11 +287,18 @@ export async function POST(request: NextRequest) {
     let resolvedPaymentIntentId = stripePaymentIntentId;
 
     if (!wantsSkipTurnstile) {
+      const isReturnTrip =
+        bookingMode === "distance" &&
+        (transferType === "return" || transferType === "returnNewRide");
+      // Outbound meters from client; round-trip bills reverse leg at same distance.
+      const billableDistanceMeters = isReturnTrip
+        ? routeDistanceValue * 2
+        : routeDistanceValue;
       const serverPricing = calculateReservationPricing(
         {
           vehicleId,
           bookingMode,
-          distanceMeters: routeDistanceValue,
+          distanceMeters: billableDistanceMeters,
           hourlyDuration,
           stopCount: activeStops,
           childSeatCount,
@@ -424,6 +444,12 @@ export async function POST(request: NextRequest) {
       childrenCount,
       hourlyDuration,
       returnDateTime: returnDateTime || undefined,
+      returnDropoff:
+        transferType === "return"
+          ? pickupLocation
+          : transferType === "returnNewRide"
+            ? returnDropoffLocation || undefined
+            : undefined,
       childSeatCount,
       childSeatType: childSeatType || undefined,
       serviceType: serviceType || undefined,
@@ -511,6 +537,12 @@ export async function POST(request: NextRequest) {
       childrenCount,
       hourlyDuration,
       returnDateTime,
+      returnDropoffLocation:
+        transferType === "return"
+          ? pickupLocation
+          : transferType === "returnNewRide"
+            ? returnDropoffLocation
+            : undefined,
       vehicle,
       passengers,
       childSeats: childSeatCount,
