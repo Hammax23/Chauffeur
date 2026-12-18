@@ -117,7 +117,7 @@ export default function SocialButtons({ nextPath = "/account" }: { nextPath?: st
       },
       auto_select: false,
       cancel_on_tap_outside: true,
-      use_fedcm_for_prompt: true,
+      use_fedcm_for_prompt: false,
     });
     id.renderButton(holder, {
       theme: "outline",
@@ -157,7 +157,7 @@ export default function SocialButtons({ nextPath = "/account" }: { nextPath?: st
     };
   }, [mountGoogleButton]);
 
-  async function googleFallbackPrompt() {
+  async function googleSignIn() {
     setError("");
     setBusy("google");
     try {
@@ -179,13 +179,20 @@ export default function SocialButtons({ nextPath = "/account" }: { nextPath?: st
         },
         auto_select: false,
         cancel_on_tap_outside: true,
-        use_fedcm_for_prompt: true,
+        // FedCM often blocks custom UIs; prompt() is more reliable after a user click.
+        use_fedcm_for_prompt: false,
       });
       id.prompt((notification) => {
         if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
           setBusy(null);
+          const reason =
+            typeof notification.getNotDisplayedReason === "function"
+              ? notification.getNotDisplayedReason()
+              : "";
           setError(
-            "Google sign-in popup was blocked. Allow popups for this site, or click the Google button again."
+            reason === "origin_mismatch" || reason === "invalid_client"
+              ? "Google origin mismatch. Add this site URL under Authorized JavaScript origins."
+              : "Google sign-in was blocked. Allow popups/cookies for this site and try again."
           );
         }
       });
@@ -248,14 +255,11 @@ export default function SocialButtons({ nextPath = "/account" }: { nextPath?: st
     <div>
       <div className="space-y-2.5">
         <div className="relative h-12 overflow-hidden rounded-full">
-          {/* Visual layer — Google’s official button sits on top and receives the click */}
+          {/* Always-clickable branded button. Invisible GIS layer only captures clicks where Google’s iframe actually sits. */}
           <button
             type="button"
-            tabIndex={googleOk ? -1 : 0}
             disabled={busy === "google"}
-            onClick={() => {
-              if (!googleOk) void googleFallbackPrompt();
-            }}
+            onClick={() => void googleSignIn()}
             className={PILL}
             aria-label="Continue with Google"
           >
@@ -281,7 +285,9 @@ export default function SocialButtons({ nextPath = "/account" }: { nextPath?: st
           </button>
           <div
             ref={googleHostRef}
-            className="absolute inset-0 z-10 overflow-hidden opacity-[0.02] [&_iframe]:!h-full [&_div]:!h-full [&_div]:!w-full"
+            className={`absolute inset-0 z-10 overflow-hidden opacity-[0.02] pointer-events-none [&_iframe]:!pointer-events-auto [&_div]:!pointer-events-auto [&_iframe]:!h-full [&_div]:!h-full [&_div]:!w-full ${
+              googleOk ? "" : "invisible"
+            }`}
             aria-hidden
           />
         </div>
