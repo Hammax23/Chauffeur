@@ -210,10 +210,14 @@ export default function SocialButtons({ nextPath = "/account" }: { nextPath?: st
         setBusy(null);
         return setError("Apple sign-in could not load.");
       }
+      // Must match an Apple Services ID Return URL (login + register both allowed).
+      const path = window.location.pathname.startsWith("/register")
+        ? "/register"
+        : "/login";
       auth.init({
         clientId: APPLE_SERVICES_ID,
         scope: "name email",
-        redirectURI: `${window.location.origin}/login`,
+        redirectURI: `${window.location.origin}${path}`,
         usePopup: true,
       });
       const res = await auth.signIn();

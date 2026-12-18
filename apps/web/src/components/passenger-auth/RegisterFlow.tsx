@@ -22,6 +22,7 @@ import {
   sendPhoneOtp,
   verifyPhoneOtp,
 } from "./api";
+import SocialButtons, { Divider } from "./SocialButtons";
 import {
   Checkbox,
   CodeInput,
@@ -326,6 +327,8 @@ export default function RegisterFlow() {
               Continue
             </Submit>
           </form>
+          <Divider>or continue with</Divider>
+          <SocialButtons nextPath={nextPath} />
         </>
       ) : null}
 

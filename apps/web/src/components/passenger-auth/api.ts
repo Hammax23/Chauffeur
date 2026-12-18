@@ -183,7 +183,7 @@ export function registerPassenger(params: {
 
 /** Same as mobile `loginCustomerWithGoogle` → POST /customer/auth/oauth/google */
 export function loginPassengerWithGoogle(idToken: string) {
-  return postAuth("oauth/google", { idToken });
+  return postAuth("oauth/google", { idToken, source: "web" });
 }
 
 /** Same as mobile `loginCustomerWithApple` → POST /customer/auth/oauth/apple */
@@ -191,7 +191,7 @@ export function loginPassengerWithApple(params: {
   identityToken: string;
   fullName?: { givenName?: string | null; familyName?: string | null } | null;
 }) {
-  return postAuth("oauth/apple", params);
+  return postAuth("oauth/apple", { ...params, source: "web" });
 }
 
 /** Same as mobile `checkPhoneAvailable` → POST /customer/auth/check-phone */

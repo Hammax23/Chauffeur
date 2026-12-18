@@ -88,7 +88,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { idToken } = await req.json();
+    const body = await req.json();
+    const { idToken } = body;
+    const registrationSource =
+      body?.source === "web" || body?.registrationSource === "web" ? "web" : "app";
     if (!idToken || typeof idToken !== "string") {
       return NextResponse.json(
         { success: false, error: "Missing Google token" },
@@ -248,7 +251,7 @@ export async function POST(req: NextRequest) {
         photo: (payload.picture as string | undefined) || null,
         oauthProvider,
         oauthSub,
-        registrationSource: "app",
+        registrationSource,
       },
     });
 

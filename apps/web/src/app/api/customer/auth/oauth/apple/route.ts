@@ -21,8 +21,12 @@ function getAllowedAudiences(): string[] {
     .map((s) => s.trim())
     .filter(Boolean);
 
+  // Website Services ID (GIS / Apple JS) — keep in sync with NEXT_PUBLIC_APPLE_SERVICES_ID.
+  const webServicesId = (process.env.NEXT_PUBLIC_APPLE_SERVICES_ID || "").trim();
+
   // Always accept the native iOS bundle id (Sign in with Apple identity token aud).
   const set = new Set<string>([...fromEnv, NATIVE_BUNDLE_ID]);
+  if (webServicesId) set.add(webServicesId);
   return [...set];
 }
 
@@ -88,7 +92,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { identityToken, fullName } = await req.json();
+    const body = await req.json();
+    const { identityToken, fullName } = body;
+    const registrationSource =
+      body?.source === "web" || body?.registrationSource === "web" ? "web" : "app";
     if (!identityToken || typeof identityToken !== "string") {
       return NextResponse.json(
         { success: false, error: "Missing Apple token" },
@@ -273,7 +280,7 @@ export async function POST(req: NextRequest) {
           password: hashedPassword,
           oauthProvider,
           oauthSub,
-          registrationSource: "app",
+          registrationSource,
         },
       });
     } catch (createErr: unknown) {
